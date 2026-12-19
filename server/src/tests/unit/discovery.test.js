@@ -46,6 +46,15 @@ describe('receipt parsing helpers', () => {
       currency: 'INR',
     });
     expect(receipt.extractAmount('Total (incl. tax): €12.50').amount).toBe(12.5);
+    expect(
+      receipt.extractAmount('Pro plan $10.00\nSubtotal: $18.00\nTax: $2.00\nTotal incl. tax: $20.00'),
+    ).toMatchObject({ amount: 20, currency: 'USD' });
+    expect(
+      receipt.extractAmount('Subtotal: $18.00\nTax total: $2.00\nTotal including tax: $20.00'),
+    ).toMatchObject({ amount: 20, currency: 'USD' });
+    expect(
+      receipt.extractAmount('Pro plan $10.00\nTotal (including GST): $20.00'),
+    ).toMatchObject({ amount: 20, currency: 'USD' });
     expect(receipt.extractAmount('Thanks for your email')).toBeNull();
     expect(receipt.extractAmount('Total: $0.00')).toBeNull();
   });
@@ -165,6 +174,16 @@ describe('receipt parsing helpers', () => {
       { now: NOW },
     );
     expect(candidate.nextRenewalDate).toBe('2027-01-15');
+  });
+
+  test('rolls an explicit renewal date across multiple years without drifting', () => {
+    const renewal = receipt.extractRenewalDate('Next billing date: 15 January 2024', {
+      billingCycle: 'monthly',
+      referenceDate: new Date('2024-01-15T00:00:00Z'),
+      today: new Date('2026-12-19T00:00:00Z'),
+    });
+    expect(renewal.explicit).toBe(true);
+    expect(renewal.date.toISOString()).toBe('2027-01-15T00:00:00.000Z');
   });
 
   test('extracts an unknown merchant from the subject when subscription signals exist', () => {
@@ -379,6 +398,25 @@ describe('statement analysis', () => {
     });
   });
 
+  test('keeps the newest consistent cluster when prices change over time', () => {
+    const found = statement.findRecurringCluster(
+      [
+        { date: new Date('2026-07-01T00:00:00Z'), amount: 500 },
+        { date: new Date('2026-08-01T00:00:00Z'), amount: 500 },
+        { date: new Date('2026-09-01T00:00:00Z'), amount: 500 },
+        { date: new Date('2026-10-01T00:00:00Z'), amount: 800 },
+        { date: new Date('2026-11-01T00:00:00Z'), amount: 800 },
+        { date: new Date('2026-12-01T00:00:00Z'), amount: 800 },
+      ],
+      NOW,
+    );
+    expect(found.cycle.billingCycle).toBe('monthly');
+    expect(found.cluster).toHaveLength(3);
+    expect(found.cluster.every((tx) => tx.amount === 800)).toBe(true);
+    expect(found.latest.amount).toBe(800);
+    expect(found.nextDate.toISOString()).toBe('2027-01-01T00:00:00.000Z');
+  });
+
   test('supports semicolon files, signed amounts, type columns and alternate headers', () => {
     const semi = Buffer.from(
       'Txn Date;Description;Amount (INR)\n01/11/2026;NETFLIX.COM 4059;649.00\n01/12/2026;NETFLIX.COM 4059;649.00\n',
@@ -426,6 +464,13 @@ describe('statement analysis', () => {
     expect(statement.normalizeMerchant('NEFT/ACME STUDIO LLP/INV')).toMatchObject({
       name: 'Acme Studio',
     });
+    expect(statement.normalizeMerchant('ONLINE PAYMENT SOLUTIONS SUBSCRIPTION')).toMatchObject({
+      name: 'Solutions',
+    });
+    expect(statement.normalizeMerchant('ONLINE PAYMENT')).toMatchObject({
+      name: 'Online Payment',
+    });
+    expect(statement.normalizeMerchant('UPI/PAYMENT/ONLINE/CARD').name).not.toBe('Unknown merchant');
   });
 
   test('rejects files without usable columns or transactions', () => {

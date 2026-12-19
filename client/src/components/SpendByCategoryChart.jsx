@@ -11,7 +11,7 @@ function ChartTooltip({ active, payload, currency }) {
   if (!active || !payload || payload.length === 0) return null;
   const item = payload[0].payload;
   return (
-    <div className="chart-tooltip">
+    <div className="chart-tooltip" role="tooltip">
       <span
         className="chart-tooltip__dot"
         style={{ background: colorFor(item.category) }}

@@ -60,7 +60,7 @@ function connectUrl(userId, provider) {
     { algorithm: 'HS256', expiresIn: '10m' },
   );
   const url = driver.authUrl({ config: providers.getProviderConfig(id), state });
-  return { provider: id, url };
+  return { provider: id, url, state };
 }
 
 async function completeOAuth(provider, { code, state } = {}) {

@@ -784,6 +784,28 @@
   color: var(--color-ink-muted);
 }
 
+.review-actions__notice {
+  order: 3;
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-danger);
+}
+
+.review-item__error {
+  align-items: center;
+}
+
+.review-item__error > span {
+  flex: 1;
+}
+
+.review-item__error .btn {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
 .review-actions__buttons {
   display: flex;
   align-items: center;

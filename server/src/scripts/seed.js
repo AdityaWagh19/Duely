@@ -183,7 +183,7 @@ function buildDemoSubscriptions(userId) {
       autoRenew: false,
       status: 'cancelled',
       owner: 'Aditya',
-      notes: 'Replaced by HubSpot — do not renew',
+      notes: 'Replaced by HubSpot, do not renew',
     },
   ];
 }

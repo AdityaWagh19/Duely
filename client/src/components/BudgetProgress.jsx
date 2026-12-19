@@ -10,8 +10,9 @@ export default function BudgetProgress({ budget, currency = 'INR', showCategory 
   const { category, monthlyLimit, monthlySpend, percentUsed, status } = budget;
   const percent = Number(percentUsed);
   const safePercent = Number.isFinite(percent) ? percent : 0;
-  const fillWidth = Math.max(0, Math.min(100, safePercent));
-  const ariaValue = Math.round(fillWidth * 100) / 100;
+  const clampedPercent = Math.max(0, Math.min(100, safePercent));
+  const ariaValue = Math.round(clampedPercent * 100) / 100;
+  const fillWidth = ariaValue;
   const color = CATEGORY_COLOR_VAR[category] || 'var(--color-slate-gray)';
   const percentLabel = `${formatPercent(safePercent)}%`;
 

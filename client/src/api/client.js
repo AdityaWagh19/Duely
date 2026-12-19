@@ -5,7 +5,7 @@ export const TOKEN_KEY = 'duely.token';
 const baseURL =
   import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '/api/v1' : 'http://localhost:5000/api/v1');
 
-const api = axios.create({ baseURL });
+const api = axios.create({ baseURL, withCredentials: true });
 
 function isAuthAttempt(url) {
   const value = String(url || '');

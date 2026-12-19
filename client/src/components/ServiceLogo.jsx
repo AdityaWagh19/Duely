@@ -5,6 +5,8 @@ import { LOGO_KEYS, resolveLogoKey } from '../utils/serviceLogos';
 /**
  * Displays a real brand logo from /logos when one is available, falling back
  * to a two-letter monogram tile for services without a bundled mark.
+ * The mark is decorative (aria-hidden) because every usage shows the service
+ * name as nearby text, so screen readers are not given duplicate labels.
  */
 export default function ServiceLogo({
   logoKey,

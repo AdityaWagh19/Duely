@@ -85,6 +85,25 @@ describe('discovery helpers', () => {
       owner: null,
       notes: 'Added from a receipt',
     });
+
+    const minimal = candidatePayloadFromForm(
+      candidateToFormValues({
+        name: 'Figma',
+        vendor: 'Figma',
+        category: 'Design',
+        cost: 15,
+        billingCycle: 'monthly',
+        nextRenewalDate: '2027-01-09',
+      }),
+      'Added from a receipt',
+    );
+    expect(minimal).toMatchObject({
+      seats: 1,
+      status: 'active',
+      autoRenew: true,
+      owner: null,
+      notes: 'Added from a receipt',
+    });
   });
 
   test('finds already tracked services across naming variations', () => {

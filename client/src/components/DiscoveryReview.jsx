@@ -61,11 +61,13 @@ export default function DiscoveryReview({ result, currency = 'INR', onDismiss, o
   const [submitting, setSubmitting] = useState(false);
   const [addedCount, setAddedCount] = useState(0);
   const [finished, setFinished] = useState(false);
+  const [validationNotice, setValidationNotice] = useState('');
 
   useEffect(() => {
     setItems(buildItems(result));
     setAddedCount(0);
     setFinished(false);
+    setValidationNotice('');
   }, [result]);
 
   const source = result.source || 'receipt';
@@ -129,6 +131,7 @@ export default function DiscoveryReview({ result, currency = 'INR', onDismiss, o
   }
 
   function updateField(id, field, value) {
+    setValidationNotice('');
     setItems((current) =>
       current.map((item) =>
         item.id === id
@@ -144,21 +147,24 @@ export default function DiscoveryReview({ result, currency = 'INR', onDismiss, o
   }
 
   function toggleItem(id) {
+    if (submitting) return;
+    setValidationNotice('');
     setItems((current) =>
       current.map((item) => (item.id === id ? { ...item, included: !item.included } : item)),
     );
   }
 
   function setAllIncluded(included) {
+    if (submitting) return;
+    setValidationNotice('');
     setItems((current) => current.map((item) => ({ ...item, included })));
   }
 
-  async function handleAddSelected() {
-    if (submitting) return;
-    const targets = items.filter((item) => item.included);
-    if (targets.length === 0) return;
+  async function submitTargets(targets) {
+    if (submitting || targets.length === 0) return;
 
     setSubmitting(true);
+    setValidationNotice('');
     const validated = targets.map((item) => ({
       item,
       errors: validateSubscriptionForm(item.values),
@@ -172,6 +178,9 @@ export default function DiscoveryReview({ result, currency = 'INR', onDismiss, o
         current.map((item) =>
           invalid.has(item.id) ? { ...item, errors: invalid.get(item.id) } : item,
         ),
+      );
+      setValidationNotice(
+        `Fix the highlighted ${pluralize(invalid.size, 'row')} before adding.`,
       );
     }
 
@@ -212,20 +221,25 @@ export default function DiscoveryReview({ result, currency = 'INR', onDismiss, o
       }),
     );
     if (added > 0) {
-      const nextAdded = addedCount + added;
-      setAddedCount(nextAdded);
+      setAddedCount((current) => current + added);
       toast.success(`Added ${added} ${pluralize(added, 'subscription')}.`);
       onAdded?.(added);
       if (remaining.length === 0) setFinished(true);
-      else if (totalFound > remaining.length) {
-        // Keep the review visible for any rows that still need attention.
-        void nextAdded;
-      }
     }
     if (added === 0 && invalid.size === 0 && failed.size > 0) {
       toast.error('Could not add the selected subscriptions. Check the details and try again.');
     }
     setSubmitting(false);
+  }
+
+  function handleAddSelected() {
+    return submitTargets(items.filter((item) => item.included));
+  }
+
+  function retryItem(id) {
+    const target = items.find((item) => item.id === id);
+    if (!target) return;
+    return submitTargets([{ ...target, included: true }]);
   }
 
   return (
@@ -443,6 +457,17 @@ export default function DiscoveryReview({ result, currency = 'INR', onDismiss, o
                 <div className="form-alert review-item__error" role="alert">
                   <Icon name="alert" size={16} />
                   <span>{item.addError}</span>
+                  {item.included ? (
+                    <button
+                      type="button"
+                      className="btn btn--text btn--brand btn--sm"
+                      onClick={() => retryItem(item.id)}
+                      disabled={submitting}
+                      aria-label={`Retry adding ${candidate.name}`}
+                    >
+                      Retry
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
             </article>
@@ -454,6 +479,11 @@ export default function DiscoveryReview({ result, currency = 'INR', onDismiss, o
         <span className="review-actions__count">
           {selectedCount} of {items.length} selected
         </span>
+        {validationNotice ? (
+          <p className="review-actions__notice" role="alert">
+            {validationNotice}
+          </p>
+        ) : null}
         <div className="review-actions__buttons">
           <button
             type="button"

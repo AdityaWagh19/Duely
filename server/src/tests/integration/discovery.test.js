@@ -1,4 +1,5 @@
 const Subscription = require('../../models/Subscription');
+const discoveryService = require('../../services/discovery.service');
 const { connectTestDb, clearTestDb, disconnectTestDb } = require('../helpers/testDb');
 const {
   app,
@@ -129,6 +130,33 @@ describe('discovery and connector endpoints', () => {
     expect(res.body.data.candidates[0].duplicateOf).toBe('ChatGPT');
   });
 
+  test('matches duplicate names in both directions while ignoring very short prefixes', async () => {
+    const { token, user } = await registerUser();
+    await createSubscription(token, { name: 'ChatGPT' });
+    await createSubscription(token, { name: 'Figma Professional' });
+    await createSubscription(token, { name: 'AWS' });
+    await createSubscription(token, { name: 'Netflix' });
+
+    const annotated = await discoveryService.annotateDuplicates(user.id, [
+      { name: 'ChatGPT Plus' },
+      { name: 'Figma' },
+      { name: 'AWS' },
+      { name: 'AWS Pro' },
+      { name: 'Netflix Premium' },
+      { name: 'Net' },
+      { name: 'Slack' },
+    ]);
+    expect(annotated.map((item) => item.duplicateOf)).toEqual([
+      'ChatGPT',
+      'Figma Professional',
+      'AWS',
+      null,
+      'Netflix',
+      null,
+      null,
+    ]);
+  });
+
   test('extracts candidates from uploaded .eml and .txt files and rejects other files', async () => {
     const { token } = await registerUser();
     const body = [
@@ -194,6 +222,19 @@ describe('discovery and connector endpoints', () => {
       .set(authHeader(token))
       .send({ text: 'hi' });
     expect(short.status).toBe(400);
+
+    const elevenChars = await request(app)
+      .post(`${API}/discover/receipts`)
+      .set(authHeader(token))
+      .send({ text: '12345678901' });
+    expect(elevenChars.status).toBe(400);
+
+    const twelveChars = await request(app)
+      .post(`${API}/discover/receipts`)
+      .set(authHeader(token))
+      .send({ text: '123456789012' });
+    expect(twelveChars.status).toBe(200);
+    expect(twelveChars.body.data.candidates).toEqual([]);
 
     const tooLong = await request(app)
       .post(`${API}/discover/receipts`)

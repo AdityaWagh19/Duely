@@ -40,6 +40,19 @@ const env = {
 
 const EXAMPLE_SECRET = 'change-me-to-a-long-random-string';
 
+function readGmailSettings() {
+  const clientId = String(process.env.GOOGLE_CLIENT_ID || '').trim();
+  const clientSecret = String(process.env.GOOGLE_CLIENT_SECRET || '').trim();
+  const redirectUri = String(process.env.GOOGLE_REDIRECT_URI || '').trim();
+  return {
+    clientId,
+    clientSecret,
+    redirectUri,
+    any: Boolean(clientId || clientSecret || redirectUri),
+    complete: Boolean(clientId && clientSecret && redirectUri),
+  };
+}
+
 /**
  * Validates configuration required for a running server or CLI script.
  * Throws a single descriptive error listing every problem.
@@ -60,6 +73,30 @@ env.validate = function validate() {
   }
   if (env.clientOrigins.length === 0) {
     problems.push('CLIENT_ORIGIN must contain at least one origin');
+  }
+
+  const gmail = readGmailSettings();
+  if (gmail.any) {
+    if (!gmail.complete) {
+      problems.push(
+        'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI must all be set to enable Gmail sync',
+      );
+    }
+    if (gmail.redirectUri) {
+      try {
+        new URL(gmail.redirectUri);
+      } catch {
+        problems.push('GOOGLE_REDIRECT_URI must be a valid URL');
+      }
+    }
+    if (env.isProduction) {
+      const encryptionKey = String(process.env.TOKEN_ENCRYPTION_KEY || '');
+      if (!encryptionKey) {
+        problems.push('TOKEN_ENCRYPTION_KEY is required when Gmail sync is enabled in production');
+      } else if (encryptionKey.length < 16) {
+        problems.push('TOKEN_ENCRYPTION_KEY must be at least 16 characters');
+      }
+    }
   }
 
   if (problems.length > 0) {

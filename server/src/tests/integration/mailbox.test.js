@@ -135,13 +135,24 @@ async function getState(token, provider) {
     .set(authHeader(token));
   expect(res.status).toBe(200);
   const parsed = new URL(res.body.data.url);
-  return { url: parsed, state: parsed.searchParams.get('state') };
+  const setCookieList = res.headers['set-cookie'] || [];
+  const setCookie =
+    setCookieList.find((value) => String(value).startsWith('duely_oauth_state=')) || '';
+  const cookie = setCookie.split(';')[0];
+  return {
+    url: parsed,
+    state: parsed.searchParams.get('state'),
+    cookie,
+    setCookie,
+    body: res.body,
+  };
 }
 
 async function connectGmail(token) {
-  const { state } = await getState(token, 'gmail');
+  const { state, cookie } = await getState(token, 'gmail');
   const callback = await request(app)
     .get(`${API}/connections/gmail/callback`)
+    .set('Cookie', cookie)
     .query({ code: 'auth-code-1', state });
   expect(callback.status).toBe(302);
   expect(callback.headers.location).toContain('status=connected');
@@ -160,7 +171,7 @@ describe('mailbox connectors', () => {
     });
     expect(status.body.data.providers.outlook).toBeUndefined();
 
-    const { url, state } = await getState(token, 'gmail');
+    const { url, state, setCookie, body } = await getState(token, 'gmail');
     expect(url.origin).toBe('https://accounts.google.com');
     expect(url.pathname).toBe('/o/oauth2/v2/auth');
     expect(url.searchParams.get('client_id')).toBe('google-client-id');
@@ -171,9 +182,43 @@ describe('mailbox connectors', () => {
     expect(url.searchParams.get('access_type')).toBe('offline');
     expect(url.searchParams.get('prompt')).toBe('consent');
     expect(url.searchParams.get('scope')).toContain('gmail.readonly');
+    expect(setCookie).toMatch(/duely_oauth_state=/);
+    expect(setCookie).toMatch(/HttpOnly/i);
+    expect(setCookie).toMatch(/SameSite=Lax/i);
+    expect(setCookie).toMatch(/Path=\/api\/v1\/connections/i);
+    expect(body.data.state).toBeUndefined();
 
     const payload = jwt.verify(state, 'test-secret', { algorithms: ['HS256'] });
     expect(payload).toMatchObject({ sub: String(user.id), purpose: 'mailbox_oauth', provider: 'gmail' });
+  });
+
+  test('binds the OAuth callback to the browser that started the connect flow', async () => {
+    const { token, user } = await registerUser();
+    const { state, cookie } = await getState(token, 'gmail');
+
+    const missing = await request(app)
+      .get(`${API}/connections/gmail/callback`)
+      .query({ code: 'auth-code-csrf', state });
+    expect(missing.status).toBe(302);
+    expect(new URL(missing.headers.location).searchParams.get('status')).toBe('error');
+    expect(await MailConnection.countDocuments({})).toBe(0);
+
+    const mismatched = await request(app)
+      .get(`${API}/connections/gmail/callback`)
+      .set('Cookie', 'duely_oauth_state=not-the-state')
+      .query({ code: 'auth-code-csrf', state });
+    expect(mismatched.status).toBe(302);
+    expect(new URL(mismatched.headers.location).searchParams.get('status')).toBe('error');
+    expect(await MailConnection.countDocuments({})).toBe(0);
+    expect(calls.some((call) => call.url === 'https://oauth2.googleapis.com/token')).toBe(false);
+
+    const matched = await request(app)
+      .get(`${API}/connections/gmail/callback`)
+      .set('Cookie', cookie)
+      .query({ code: 'auth-code-ok', state });
+    expect(matched.status).toBe(302);
+    expect(new URL(matched.headers.location).searchParams.get('status')).toBe('connected');
+    expect(await MailConnection.countDocuments({ userId: user.id, provider: 'gmail' })).toBe(1);
   });
 
   test('completes Gmail OAuth, encrypts the refresh token and scans receipts', async () => {
@@ -290,6 +335,40 @@ describe('mailbox connectors', () => {
 
     const status = await request(app).get(`${API}/connections`).set(authHeader(first.token));
     expect(status.body.data.providers.gmail.needsReconnect).toBe(true);
+  });
+
+  test('encrypts the refresh token with a dedicated TOKEN_ENCRYPTION_KEY when set', async () => {
+    process.env.TOKEN_ENCRYPTION_KEY = 'dedicated-encryption-key-for-tests';
+    const { token } = await registerUser();
+    await connectGmail(token);
+
+    const connection = await MailConnection.findOne({ provider: 'gmail' }).select('+refreshToken');
+    expect(decryptSecret(connection.refreshToken, process.env.TOKEN_ENCRYPTION_KEY)).toBe(
+      'google-refresh-token',
+    );
+    expect(() => decryptSecret(connection.refreshToken, 'test-secret')).toThrow();
+  });
+
+  test('keeps the connection usable after a transient token endpoint failure', async () => {
+    const { token } = await registerUser();
+    await connectGmail(token);
+    fetchHandler = async (url, options) => {
+      calls.push({ url, options });
+      if (url === 'https://oauth2.googleapis.com/token') {
+        return jsonResponse(503, { error: 'temporarily_unavailable' });
+      }
+      return jsonResponse(404, {});
+    };
+
+    const scan = await request(app)
+      .post(`${API}/connections/gmail/scan`)
+      .set(authHeader(token))
+      .send({});
+    expect(scan.status).toBe(502);
+    expect(scan.body.error.code).toBe('UPSTREAM_ERROR');
+
+    const status = await request(app).get(`${API}/connections`).set(authHeader(token));
+    expect(status.body.data.providers.gmail.needsReconnect).toBe(false);
   });
 
   test('disconnects Gmail, revokes the token and deletes the connection', async () => {

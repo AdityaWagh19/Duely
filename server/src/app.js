@@ -25,6 +25,7 @@ app.use(
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
     exposedHeaders: ['Content-Disposition'],
+    credentials: true,
   }),
 );
 app.use(express.json({ limit: '100kb' }));

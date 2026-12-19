@@ -146,6 +146,9 @@ export default function ConnectionsPage() {
   const statementHintId = useId();
   const reviewRef = useRef(null);
   const callbackHandled = useRef(false);
+  const trackedWarningShown = useRef(false);
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
 
   const loadConnections = useCallback(async () => {
     try {
@@ -176,8 +179,15 @@ export default function ConnectionsPage() {
     try {
       const { data } = await listSubscriptions({ limit: 100, sort: 'nextRenewalDate' });
       setTracked(Array.isArray(data) ? data : []);
+      trackedWarningShown.current = false;
     } catch {
       // Tracked badges are a progressive enhancement; scanning still works.
+      if (!trackedWarningShown.current) {
+        trackedWarningShown.current = true;
+        toastRef.current.info(
+          "Couldn't refresh the services you already track. Duplicate hints may be incomplete.",
+        );
+      }
     }
   }, []);
 
@@ -1157,11 +1167,12 @@ export default function ConnectionsPage() {
       {connectorModal ? (
         <ConnectorModal
           service={connectorModal}
-          gmail={gmailConnected && !gmail.needsReconnect ? gmail : null}
+          gmail={gmail}
           busyAction={busyAction}
           onClose={() => {
             if (!busyAction) setConnectorModal(null);
           }}
+          onConnectGmail={handleConnect}
           onScanMailbox={(service) =>
             runMailboxScan({
               serviceKey: service.key,

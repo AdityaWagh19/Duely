@@ -7,12 +7,17 @@ export default function ConnectorModal({
   gmail,
   busyAction,
   onClose,
+  onConnectGmail,
   onScanMailbox,
   onScanSample,
   onManual,
 }) {
   const busy = Boolean(busyAction);
   const gmailScanId = `scan-gmail-${service.key}`;
+  const gmailReady = Boolean(gmail?.connected && !gmail?.needsReconnect);
+  const gmailNeedsReconnect = Boolean(gmail?.connected && gmail?.needsReconnect);
+  const canConnectGmail = Boolean(gmail?.configured && !gmailReady);
+  const gmailConnectId = 'connect-gmail';
 
   return (
     <Modal
@@ -31,7 +36,7 @@ export default function ConnectorModal({
           password is ever requested.
         </p>
         <div className="connect-options">
-          {gmail ? (
+          {gmailReady ? (
             <button
               type="button"
               className="connect-option"
@@ -46,6 +51,32 @@ export default function ConnectorModal({
                 <small>Search {gmail.email} for billing emails from {service.vendor}.</small>
               </span>
               {busyAction === gmailScanId ? (
+                <Spinner size={16} />
+              ) : (
+                <Icon name="arrow-right" size={17} />
+              )}
+            </button>
+          ) : null}
+
+          {canConnectGmail ? (
+            <button
+              type="button"
+              className="connect-option"
+              onClick={onConnectGmail}
+              disabled={busy}
+            >
+              <span className="connect-option__icon" aria-hidden="true">
+                <Icon name="mail" size={19} />
+              </span>
+              <span className="connect-option__copy">
+                <b>{gmailNeedsReconnect ? 'Reconnect Gmail' : 'Connect Gmail'}</b>
+                <small>
+                  {gmailNeedsReconnect
+                    ? 'Gmail access expired. Reconnect to scan receipts from your inbox.'
+                    : `Read-only access. Connect Gmail, then scan receipts for ${service.name}.`}
+                </small>
+              </span>
+              {busyAction === gmailConnectId ? (
                 <Spinner size={16} />
               ) : (
                 <Icon name="arrow-right" size={17} />
@@ -92,7 +123,7 @@ export default function ConnectorModal({
           </button>
         </div>
 
-        {!gmail ? (
+        {!gmail?.configured ? (
           <p className="connect-modal__note">
             <Icon name="info" size={15} />
             You can also scan your own receipt or bank statement from the tabs above. Gmail inbox

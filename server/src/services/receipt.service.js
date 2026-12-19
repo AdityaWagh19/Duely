@@ -210,9 +210,11 @@ const CURRENCY_CODES = {
 };
 
 const TOTAL_LABEL_RE =
-  /(?:grand\s+total|total(?:\s+(?:charged|due|amount|paid|billed))?(?:\s*\([^)]*\))?|amount\s+(?:paid|charged|due|billed)|you\s+(?:paid|were\s+charged)|charged|invoice\s+total|order\s+total|plan\s+price|subscription\s+(?:price|fee|cost)|price|costs?|billed(?:\s+at)?|payment\s+of|renews?\s+(?:at|for))\s*(?:is|of|was)?\s*[:\-]?\s*$/i;
+  /(?:\b(?:grand\s+total|total(?:\s+(?:charged|due|amount|paid|billed))?)(?:\s*\([^)]*\)|\s+incl(?:uding|uded)?\.?\s+(?:tax|gst|vat))?|\bamount\s+(?:paid|charged|due|billed)|\byou\s+(?:paid|were\s+charged)|\bcharged|\binvoice\s+total|\border\s+total|\bplan\s+price|\bsubscription\s+(?:price|fee|cost)|\bprice|\bcosts?|\bbilled(?:\s+at)?|\bpayment\s+of|\brenews?\s+(?:at|for))\s*(?:is|of|was)?\s*[:\-]?\s*$/i;
 
 const PENALTY_LINE_RE = /\b(subtotal|tax|gst|vat|discount|savings?|credit|refund|previous|balance|coupon|promo)\b/i;
+
+const INCLUSIVE_TAX_RE = /\b(?:incl(?:uding|uded)?|inclusive|inc)\b|\btax\s+included\b/i;
 
 function parseMoneyNumber(raw) {
   const numeric = Number(String(raw).replace(/,/g, ''));
@@ -242,8 +244,12 @@ function extractAmount(text) {
     const currency = CURRENCY_CODES[marker] || null;
 
     let score = 0;
-    if (TOTAL_LABEL_RE.test(before)) score += 10;
-    if (PENALTY_LINE_RE.test(line)) score -= 6;
+    const hasTotalLabel = TOTAL_LABEL_RE.test(before);
+    // "Total (incl. tax)" and "Total incl. tax" are totals, not tax lines, so
+    // only penalise tax wording when the line is not an inclusive total.
+    const inclusiveTotal = hasTotalLabel && INCLUSIVE_TAX_RE.test(line);
+    if (hasTotalLabel) score += 10;
+    if (PENALTY_LINE_RE.test(line) && !inclusiveTotal) score -= 6;
     if (currency) score += 1;
     tokens.push({ amount, currency, raw: match[0], index: match.index, score });
   }
