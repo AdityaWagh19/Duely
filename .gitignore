@@ -29,6 +29,7 @@ Thumbs.db
 *.swp
 
 # Test / tooling caches
+.tmp/
 .jest-cache/
 .cache/
 playwright-report/

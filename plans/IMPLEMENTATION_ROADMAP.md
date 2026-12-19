@@ -45,7 +45,9 @@ Execution order for building the MVP defined in `DUELY_MASTER_DOC.md` and `DESIG
 9. `[Code0 C1]` **Review & understanding checkpoint:** developer runs Code0 on the auth flow and subscription backend; findings are independently verified, real fixes applied, and the activity recorded in `CODE0_USAGE.md`.
 
 **Technical considerations**
-- CommonJS server; `app.js` must not listen so Supertest works.
+- CommonJS server; `app.js` must not listen so Supertest and the Vercel serverless entry can import it.
+- `config/db.js` exposes `connectDb(uri)` with a cached connection promise on `globalThis` so serverless invocations reuse warm connections; `server.js` remains the long-running entry.
+- `env.js` includes optional `CRON_SECRET`; on Vercel (`process.env.VERCEL`) `CRON_ENABLED` defaults to `false`.
 - UTC date helpers: `YYYY-MM-DD` in/out, UTC-midnight storage, `addMonthsUTC` with month-end clamping.
 - Every query is scoped by `userId`; ObjectId params validated by Zod before querying.
 - Auth limiter skipped in `NODE_ENV=test`; tests use `mongodb-memory-server` with a global setup instance.
@@ -78,9 +80,10 @@ Execution order for building the MVP defined in `DUELY_MASTER_DOC.md` and `DESIG
 4. `renewal.service.js`: `sweepUser`, `sweepAll`, `ensureFreshForUser` (daily throttle + in-flight de-duplication, forced mode).
 5. `notification.service.js`: list (latest 50 unread-first + `unreadCount`), mark read, mark all read; routes/controllers.
 6. Subscription create/update/delete and `PATCH /auth/me` (alertDays) wired to notification cleanup + forced refresh.
-7. `jobs/renewal.job.js` + `server.js` cron wiring; graceful shutdown.
-8. Unit tests for budget classification, renewal date rolling and notification message logic; integration tests for analytics, budgets, renewals/notifications.
-9. `[Code0 C2]` **API creation + database integration checkpoint:** developer asks Code0 to design/implement the analytics aggregation pipelines; independently verify against hand-computed fixtures (including ObjectId casting and empty data), integrate/fix, record activity.
+7. `jobs/renewal.job.js` + `server.js` cron wiring (skipped when `CRON_ENABLED=false`); graceful shutdown.
+8. Protected scheduler endpoint `GET|POST /internal/cron/renewals` (404 when `CRON_SECRET` unset, 401 on wrong/missing secret via timing-safe compare, 200 with sweep counts) for Vercel Cron or other external schedulers.
+9. Unit tests for budget classification, renewal date rolling and notification message logic; integration tests for analytics, budgets, renewals/notifications, scheduler endpoint.
+10. `[Code0 C2]` **API creation + database integration checkpoint:** developer asks Code0 to design/implement the analytics aggregation pipelines; independently verify against hand-computed fixtures (including ObjectId casting and empty data), integrate/fix, record activity.
 
 **Technical considerations**
 - Round only at output; budget status from unrounded spend with ratio rounded to 6 dp before classifying.
@@ -219,8 +222,9 @@ Execution order for building the MVP defined in `DUELY_MASTER_DOC.md` and `DESIG
 4. `[Code0 C5]` **Refactoring / final review checkpoint (buffer):** developer asks Code0 for a focused review (controller/service boundaries, renewal edge cases, or UI accessibility); verify and apply only justified changes; record.
 5. Seed script final pass; README (setup, env, run, test, seed, demo credentials, architecture summary, screenshots, known limitations, Code0 summary, future work).
 6. Finalize `CODE0_USAGE.md` (3–5 genuine entries), `plans/progress.md`, and verify `DUELY_MASTER_DOC.md` / `DESIGN.md` match the implementation.
-7. Commit and push to `origin` (`https://github.com/AdityaWagh19/Duely.git`); verify a clean clone works per README instructions.
-8. Optional, requires developer credentials: deploy API (Render), client (Vercel), Atlas; configure env vars and verify live URLs. Not assumed available.
+7. Add and verify Vercel deployment artifacts: root `api/index.js` (cached `connectDb` + Express app), root `vercel.json` (client build, static output with SPA rewrites, `/api/*` → function, optional daily cron entry), production client build with `VITE_API_URL=/api/v1`; document env vars. Verify `server` tests still pass and the client builds for production.
+8. Commit and push to `origin` (`https://github.com/AdityaWagh19/Duely.git`); verify a clean clone works per README instructions.
+9. Optional, requires developer credentials: deploy on Vercel (Phase 7). Not assumed available.
 
 **Technical considerations**
 - E2E browser verification can use an installed browser (Playwright/Chromium/Edge) or manual walkthrough; screenshots stored under `docs/screenshots/`.
@@ -238,15 +242,27 @@ Execution order for building the MVP defined in `DUELY_MASTER_DOC.md` and `DESIG
 
 ---
 
-## Phase 7 — Deployment (optional, user-dependent)
+## Phase 7 — Deployment on Vercel (optional, user-dependent)
 
-**Status:** Blocked — requires developer accounts/credentials (Render, Vercel, MongoDB Atlas)
+**Status:** Blocked — requires developer accounts/credentials (Vercel + MongoDB Atlas)
 
-**Objective:** Publish a live demo if the developer wants one.
+**Objective:** Publish a live demo on Vercel backed by MongoDB Atlas.
 
-**Tasks (when credentials/accounts are available)**
-- Create Atlas cluster, configure `MONGODB_URI`, `JWT_SECRET`, `CLIENT_ORIGIN`, `CRON_ENABLED` on Render.
-- Deploy client to Vercel with `VITE_API_URL` pointing at the Render API.
-- Restrict CORS to the Vercel origin(s); smoke-test live register/login/CRUD/CSV; update README links.
+**Chosen approach:** one Vercel project serving the React SPA and the Express API as a serverless function (root `api/index.js` + `vercel.json`). Two-project Vercel setups remain possible without code changes.
 
-**Completion criteria:** Live URLs work end to end; README updated. Not required for a complete local deliverable.
+**Tasks (when the developer provides access/approval)**
+- Create an Atlas cluster and database user; add `MONGODB_URI` (database `duely`) to Vercel project environment variables (`NODE_ENV=production`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CLIENT_ORIGIN=https://<project>.vercel.app`, `CRON_ENABLED=false`, optional `CRON_SECRET`).
+- Import the GitHub repository into Vercel (framework: Vite, root directory: repository root; build uses `client/` and installs `server/` dependencies; output `client/dist`). Set `VITE_API_URL=/api/v1` for the client build.
+- Optional: add the Vercel Cron entry for `/api/v1/internal/cron/renewals` (daily) if the Vercel plan allows it and `CRON_SECRET` is configured.
+- Verify the preview/production deployment: SPA routes fall back to `index.html`, `/api/v1/health` responds, register/login/CRUD/dashboard/CSV work end to end (same-origin → no CORS), refresh on nested routes works, DB connection reuse works across invocations.
+- Run the seed script locally against Atlas to create the demo account if desired; update README with live URL and demo credentials.
+
+**Technical considerations**
+- Serverless has no long-lived timers: `CRON_ENABLED=false`; lazy refresh is the primary renewal trigger and works on any visit.
+- Verify the function bundle includes server dependencies (`server/package.json` installed during build; add `functions.includeFiles` only if tracing misses files).
+- Vercel's serverless rate-limit counters are per instance; acceptable for the MVP.
+- Serverless DB connection reuse relies on the cached promise in `config/db.js`.
+
+**Dependencies:** Phases 1–6 complete; Vercel account authorization; Atlas cluster + connection string; `CRON_SECRET` optional.
+
+**Completion criteria:** Live URLs work end to end for every core workflow; README updated with links and demo credentials; no secrets in the repository. Not required for a complete local deliverable.

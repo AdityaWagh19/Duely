@@ -44,8 +44,8 @@ Duely is a **modular monolith**: one React SPA talking to one Express API backed
 ```
 
 - **Client:** React 18 + Vite, React Router, Axios, Recharts, plain CSS with custom properties. Deployed as static files (Vercel).
-- **Server:** Node.js 20+, Express 4, Mongoose 8, Zod, JWT, bcryptjs, helmet, cors, express-rate-limit, node-cron, multer, csv-parse, csv-stringify. Deployed as a single web service (Render).
-- **Database:** MongoDB — Atlas free tier in deployment, local MongoDB or `mongodb-memory-server` in development/tests.
+- **Server:** Node.js 20+, Express 4, Mongoose 8, Zod, JWT, bcryptjs, helmet, cors, express-rate-limit, node-cron, multer, csv-parse, csv-stringify. Runs as a long-lived Node process locally and can be deployed as a Vercel serverless function through `api/index.js` (section 3.6).
+- **Database:** MongoDB — Atlas in deployment, local MongoDB or `mongodb-memory-server` in development/tests.
 
 ### 2.2 Repository structure
 
@@ -56,6 +56,8 @@ Duely/
 ├── CODE0_USAGE.md             # verified Code0 activity record
 ├── README.md                  # setup, run, tests, screenshots, limitations
 ├── plans/                     # roadmap, progress tracker
+├── vercel.json                # Vercel build, SPA rewrites, optional cron
+├── api/index.js               # Vercel serverless entry (cached DB connect + Express app)
 ├── server/
 │   ├── package.json, jest.config.js, .env.example
 │   └── src/
@@ -132,7 +134,8 @@ HTTP request
 | Module | Key functions |
 |---|---|
 | `utils/dates.js` | `parseDateOnly(str)`, `formatDateOnly(date)`, `startOfTodayUTC(now)`, `addDaysUTC(date, days)`, `addMonthsUTC(date, months)`, `diffInDaysUTC(later, earlier)`, `todayStringUTC(now)` |
-| `utils/money.js` | `round2(n)`, `toMonthly(cost, cycle)`, `CYCLE_MONTHS`, `classifyBudget(spend, limit)` |
+| `utils/money.js` | `round2(n)`, `roundTo(n, d)`, `toMonthly(cost, cycle)`, `CYCLE_MONTHS`, `classifyBudget(spend, limit)` → `{ status, ratio, percentUsed }` |
+| `utils/constants.js` | Canonical `CATEGORIES`, `BILLING_CYCLES`, `SUBSCRIPTION_STATUSES`, `CURRENCIES`, `MAX_COST` |
 | `utils/serialize.js` | `serializeUser`, `serializeSubscription`, `serializeNotification`, `serializeBudget` |
 | `services/auth.service.js` | `register`, `login`, `getUser`, `updateProfile`, `signToken` |
 | `services/subscription.service.js` | `list`, `getById`, `create`, `update`, `remove` |
@@ -146,12 +149,13 @@ HTTP request
 
 ### 3.3 Configuration and startup
 
-- `config/env.js` loads `dotenv` and exports typed values: `NODE_ENV`, `PORT` (5000), `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN` (7d), `CLIENT_ORIGIN` (comma-separated allowlist), `CRON_SCHEDULE` (`0 6 * * *`), `CRON_ENABLED` (`true`).
+- `config/env.js` loads `dotenv` and exports typed values: `NODE_ENV`, `PORT` (5000), `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN` (7d), `CLIENT_ORIGIN` (comma-separated allowlist), `CRON_SCHEDULE` (`0 6 * * *`), `CRON_ENABLED` (`true`), `CRON_SECRET` (optional).
   - In `test`: safe defaults (`JWT_SECRET=test-secret`) and no required DB URI (tests connect to the memory server).
-  - In non-test: `MONGODB_URI` and `JWT_SECRET` are required; in production `JWT_SECRET` must be ≥ 16 chars and not the example value.
+  - In non-test: `MONGODB_URI` and `JWT_SECRET` are required; in production `JWT_SECRET` must be ≥ 16 chars and not the example value. `CRON_ENABLED` defaults to `false` when running on Vercel (`process.env.VERCEL`) unless explicitly set.
+- `config/db.js`: `connectDb(uri)` wraps `mongoose.connect(uri)` and caches the connection promise on `globalThis.__duelyDbPromise` so serverless invocations reuse a warm connection; resolves immediately when `mongoose.connection.readyState === 1`; clears the cache on connection failure/close so the next call retries.
 - `server.js`: validates env → connects Mongoose → starts HTTP server → starts cron (if enabled) → on `SIGINT`/`SIGTERM` stops cron, closes HTTP server and Mongoose connection; exits non-zero on startup failure.
 - `app.js`: builds and exports the Express app without listening so Supertest can import it directly.
-- `app.set('trust proxy', 1)` when `NODE_ENV=production` (correct client IPs for rate limiting behind Render's proxy).
+- `app.set('trust proxy', 1)` when `NODE_ENV=production` (correct client IPs for rate limiting behind Vercel/Render proxies).
 - CORS: origin callback allows any origin in `CLIENT_ORIGIN` (comma-separated), plus requests without an `Origin` header (curl, same-origin, server-to-server). Methods `GET,POST,PUT,PATCH,DELETE,OPTIONS`; allowed headers `Content-Type, Authorization`; `Content-Disposition` exposed for CSV filename.
 - `helmet()` with defaults (API returns JSON, so default CSP is harmless).
 
@@ -188,8 +192,27 @@ ensureFreshForUser(userId, { force = false } = {})
 
 - **Throttled callers (`ensureFreshForUser`)** — `GET /analytics/summary`, `/analytics/by-category`, `/analytics/upcoming`, `GET /budgets`, `GET /notifications`, and `PATCH /auth/me` (forced when `alertDays` changes).
 - **Forced callers** — subscription create/update (after deleting that subscription's notifications) and CSV import.
-- **Cron** — `jobs/renewal.job.js` schedules `sweepAll()` at `CRON_SCHEDULE` in UTC. `sweepAll()` takes distinct `userId` values from active subscriptions and runs `sweepUser` sequentially, logging a summary and catching errors so a failure never crashes the process.
-- **Why two triggers?** Free-tier hosts sleep, so in-process cron cannot be trusted alone. The lazy refresh runs before any data the user sees, so the app is correct on the next visit even after days offline. Throttling keeps it to one sweep per user per UTC day; the engine is idempotent, so extra runs are harmless.
+- **Cron** — `jobs/renewal.job.js` schedules `sweepAll()` at `CRON_SCHEDULE` in UTC when `CRON_ENABLED=true` (long-lived processes only). `sweepAll()` takes distinct `userId` values from active subscriptions and runs `sweepUser` sequentially, logging a summary and catching errors so a failure never crashes the process.
+- **Protected cron endpoint** — `GET|POST /internal/cron/renewals` exists for external schedulers such as Vercel Cron. If `CRON_SECRET` is not configured the route returns `404`; a missing/wrong `Authorization: Bearer <CRON_SECRET>` (or `x-cron-secret`) returns `401`; on success it runs `sweepAll()` and returns `{ rolled, cancelled, notified, users }`. The secret is compared with `crypto.timingSafeEqual`.
+- **Why three triggers?** Hosts may sleep (free tiers) or be serverless (Vercel, where in-process timers do not survive between requests). The lazy refresh runs before any data the user sees, so the app is correct on the next visit even after days offline. Throttling keeps it to one sweep per user per UTC day; the engine is idempotent, so extra runs from cron or the protected endpoint are harmless.
+
+### 3.6 Deployment design (Vercel + MongoDB Atlas)
+
+**Preferred: one Vercel project (SPA + serverless API, same origin).**
+
+- Root `vercel.json`:
+  - Installs/builds the client (`npm --prefix client install` and `npm --prefix client run build`) and serves `client/dist` as static output with SPA fallback (`/((?!api/).*)` → `/index.html`).
+  - Routes `/api/*` to the serverless function `api/index.js` (Express handles `/api/v1/...` unchanged; the function passes the original URL to Express).
+  - Optional `crons` entry: `GET /api/v1/internal/cron/renewals` daily, authorized with `CRON_SECRET` (Vercel sends `Authorization: Bearer $CRON_SECRET` when the env var is configured).
+- Root `api/index.js`: calls `connectDb(process.env.MONGODB_URI)` (cached) then delegates to the Express app from `server/src/app.js`. Express's `app` is itself a `(req, res)` handler, so `module.exports = async (req, res) => { await connectDb(); return app(req, res); }`.
+- Client build uses `VITE_API_URL=/api/v1` (relative, same origin → no CORS needed in this setup).
+- Vercel environment variables: `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CLIENT_ORIGIN=https://<project>.vercel.app`, `CRON_ENABLED=false`, optional `CRON_SECRET`.
+- Serverless consequences: no assumption of long-lived cron (lazy refresh is the source of truth), in-memory rate-limit counters and renewal throttles are per warm instance (harmless because the engine is idempotent), and DB connections are cached per warm instance.
+- Function bundle: `api/index.js` requires `../server/src/app`, which pulls in server dependencies; Vercel traces `require` graphs from the entry file. `server/package.json` dependencies must therefore be installed during the Vercel build too (build command runs `npm install` in both `client/` and `server/`). If dependency tracing misses dynamic files, add `includeFiles`/`functions` config; verify with a preview deployment.
+
+**Alternative: two projects** — client on Vercel (`VITE_API_URL=https://<api-domain>/api/v1`, CORS origin set to the Vercel domains) and the API either as a second Vercel project rooted at the repo (using the same `api/index.js` and Express app) or on a long-running host (Render/Railway) where `CRON_ENABLED=true` can be used. Nothing in the codebase depends on the single-project layout.
+
+**Database:** MongoDB Atlas free cluster (`MONGODB_URI`), network access configured for Vercel's serverless egress (`0.0.0.0/0` is common for demos, with a dedicated least-privilege DB user and a strong password). Database name `duely`.
 
 ### 3.5 Seed script
 
@@ -395,6 +418,7 @@ Note: Mongoose `unique` is an index, not a validator; services catch duplicate-k
 | POST | `/notifications/read-all` | yes | Mark all read | 200 | 401 |
 | POST | `/import/csv` | yes | Upload CSV (`multipart`, field `file`) | 200 | 400, 401, 413 |
 | GET | `/export/csv` | yes | Download CSV (attachment) | 200 | 401 |
+| GET, POST | `/internal/cron/renewals` | cron secret | Run the renewal sweep for external schedulers (Vercel Cron). Disabled (404) unless `CRON_SECRET` is set | 200 | 401, 404 |
 
 Notes:
 - `/analytics/summary|by-category|upcoming`, `/budgets` (GET) and `/notifications` (GET) call `ensureFreshForUser(req.user.id)` before computing.
@@ -700,7 +724,8 @@ Client: axios GET with responseType 'blob' → object URL → temporary <a downl
 - **Transport & headers:** `helmet()` defaults; CORS allowlist from `CLIENT_ORIGIN`; JSON body limit 100 kB; CSV upload limit 1 MB (memory storage, single file, field `file`).
 - **Input hardening:** Zod strict body schemas; regex special characters escaped in `q` (plus 80-char limit); Mongoose casting and schema validation; ObjectId format validated before querying.
 - **CSV hardening:** MIME allowlist (`text/csv`, `application/csv`, `application/vnd.ms-excel`, `text/plain`) plus `.csv` filename check; size and row limits; formula-injection escaping on export.
-- **Secrets:** only in `server/.env` (git-ignored); `.env.example` holds placeholders. The client only knows the API URL.
+- **Scheduler endpoint:** `/internal/cron/renewals` returns `404` when `CRON_SECRET` is unset; otherwise requires `Authorization: Bearer <CRON_SECRET>` (or `x-cron-secret`), compared with `crypto.timingSafeEqual`; wrong/missing secret → `401 UNAUTHORIZED`. It runs only the idempotent sweep and exposes no user data.
+- **Secrets:** only in `server/.env` (git-ignored) and the hosting provider's environment settings; `.env.example` holds placeholders. The client only knows the API URL.
 - **Error hygiene:** production 500s return `"Something went wrong"` with no stack or driver details; logs stay server-side.
 - **Known trade-off:** JWT in `localStorage` is readable by injected scripts; acceptable for the MVP and documented. Future: httpOnly cookies with CSRF protection.
 
@@ -758,6 +783,9 @@ Client: axios GET with responseType 'blob' → object URL → temporary <a downl
 | 19 | In-memory per-user throttle map | One sweep per user per UTC day is enough; duplicates are harmless on restart | Persisted throttle collection (extra writes/complexity) |
 | 20 | Rate limiter disabled in tests | Tests should not depend on auth call counts or timers | Time-travel tests for rate limiting (slow, brittle) |
 | 21 | Seed script rebuilds demo user's data | Repeatable screenshots/demos and manual testing | Accumulating duplicate sample data |
+| 22 | Deployment target: single Vercel project serving the SPA + serverless Express API, with MongoDB Atlas | One free hosting account, same-origin API (no CORS in production), SPA and API versioned together; code stays portable to a long-running host | Separate API host + Vercel client (two dashboards, CORS setup); still supported as an alternative |
+| 23 | Serverless-safe renewal: cached DB connection, `CRON_ENABLED=false` on Vercel, lazy refresh as primary, optional secret-protected cron endpoint for Vercel Cron | In-process timers do not survive serverless invocations; lazy refresh already guarantees correctness; the endpoint enables daily background sweeps where the plan allows | Assuming `node-cron` runs on serverless (unreliable) or requiring an external cron service |
+| 24 | Vercel function entry at root `api/index.js` reusing `server/src/app.js` | No duplicate Express code; `server.js` remains for local/long-running use; DB connection promise cached on `globalThis` | Duplicating route logic in `/api` handlers |
 
 ---
 
@@ -779,6 +807,7 @@ Client: axios GET with responseType 'blob' → object URL → temporary <a downl
   | Renewals & notifications | Past auto-renew rolls forward (multiple missed cycles, month-end); past non-auto-renew becomes cancelled; future untouched; alerts created inside `alertDays` inclusive; running the engine twice creates no duplicates; read state preserved across refresh; message wording (today/tomorrow/in N days, renews/expires); deleting/editing a subscription keeps notifications consistent; mark one read, mark all read, cross-user 404 |
   | CSV | Valid file imports and normalizes; partial failures report exact rows/errors; unknown category rejected; wrong MIME/extension 400; empty file 400; missing required header 400; >500 rows 400; >1 MB 413 (if feasible quickly with buffer); headers in different order/case; export content-type, header, row values, formula escaping, **export → import round trip** |
   | Health | `GET /health` returns ok |
+  | Scheduler endpoint | Unset `CRON_SECRET` → 404; wrong secret → 401; correct secret → 200 with sweep counts (tested with an active subscription due soon) |
 
 - **Frontend tests:** Vitest unit tests for `utils/format.js` (money formatting per currency, date-only formatting without timezone shift, initials) and possibly `errors.js`.
 - **End-to-end / manual verification:** browser walkthrough of register → add/edit/delete subscriptions → dashboard totals vs hand calculation → budgets statuses → notification read actions → CSV import (with bad rows) and export → settings → logout/login; responsive check at mobile width; screenshots captured for the README.

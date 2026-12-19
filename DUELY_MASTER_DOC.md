@@ -29,7 +29,7 @@ Small startups and agencies pay for 20–60 SaaS and cloud tools (hosting, CI, d
 
 - Normalizes every billing cycle to a **monthly equivalent** so numbers are comparable.
 - **CSV import** is a first-class feature, because that is how real teams migrate.
-- **Idempotent renewal engine** (daily cron + lazy per-user refresh) so alerts are never duplicated and are not lost when a free-tier host sleeps.
+- **Idempotent renewal engine** (daily cron where available + lazy per-user refresh + optional protected cron endpoint) so alerts are never duplicated and are not lost when the host sleeps or runs serverless.
 - Budget status is computed server-side from the same normalized figures as the dashboard.
 
 ---
@@ -145,8 +145,9 @@ The visual language of these pages is defined in [`DESIGN.md`](./DESIGN.md) (UI 
 ### 4.4 Renewal engine and notifications (F4)
 
 - Renewal logic (section 5.2–5.5) runs in two ways:
-  1. **Daily cron** in the API process (`CRON_SCHEDULE`, default `0 6 * * *`, UTC) for all users with active subscriptions.
-  2. **Lazy per-user refresh** before dashboard analytics, budgets, notifications and after subscription/import changes, throttled to at most once per user per UTC day (with in-flight de-duplication). This keeps data fresh when a free-tier host sleeps and misses cron runs.
+  1. **Daily cron** in the API process (`CRON_SCHEDULE`, default `0 6 * * *`, UTC) for all users with active subscriptions. Used when the API runs as a long-lived process; disabled on serverless (`CRON_ENABLED=false`).
+  2. **Lazy per-user refresh** before dashboard analytics, budgets, notifications and after subscription/import changes, throttled to at most once per user per UTC day (with in-flight de-duplication). This is the primary mechanism and keeps data fresh when a host sleeps, misses cron runs, or runs serverless.
+  3. **Protected cron endpoint** (`GET|POST /internal/cron/renewals`) enabled only when `CRON_SECRET` is configured; lets an external scheduler (e.g. Vercel Cron) trigger the same idempotent sweep.
 - Notification fields: `type` (`renewal`), `message`, `dueDate`, `readAt` (`null` until read).
 - Messages are kept current by the daily refresh: e.g. `"Figma renews in 3 days"`, `"Figma renews tomorrow"`, `"Figma renews today"`; non-auto-renew subscriptions use `"expires …"` instead of `"renews …"`.
 - Notifications are unique per `(userId, subscriptionId, type, dueDate)`; re-running the engine never duplicates an alert and never resets `readAt`.
@@ -327,7 +328,7 @@ Four MongoDB collections, all with `timestamps: true`. Every document except `Us
 - Indexed queries for user-scoped lists, renewals and notifications; pagination capped at 100 items per page.
 - Aggregations are computed per request on indexed fields; fine for the target team size (hundreds to low thousands of subscriptions per user).
 - Renewal engine is idempotent and safe under concurrent execution (unique index + upserts + conditional updates).
-- Free-tier hosts may sleep: lazy per-user refresh guarantees correctness on the next visit even if cron did not run.
+- Hosts may sleep or be serverless: lazy per-user refresh guarantees correctness on the next visit even if cron never ran.
 - Server validates environment at startup and exits cleanly on fatal startup errors; graceful shutdown closes HTTP server, cron and Mongoose connection.
 
 ### 7.3 Usability and accessibility
@@ -360,7 +361,7 @@ Four MongoDB collections, all with `timestamps: true`. Every document except `Us
 - Single-user accounts; data isolation per user; no sharing.
 - Single display currency per account; amounts are stored once and only formatted differently when currency changes.
 - All date logic is UTC-based; "today" means the current UTC calendar day. Users in time zones far from UTC may see day boundaries shift (documented limitation).
-- Free-tier deployment: API on Render (may sleep), client on Vercel, DB on MongoDB Atlas. Sleeping cancels in-process cron runs, which the lazy refresh compensates for.
+- **Deployment target: Vercel (SPA + serverless API) + MongoDB Atlas.** The repository is structured so a single Vercel project can serve the built React SPA and the Express API as a serverless function under `/api/*`, with MongoDB Atlas as the database. A two-project setup (Vercel client + Vercel API, or a long-running API host) remains possible. Serverless functions do not keep in-process cron timers alive, so `CRON_ENABLED=false` there and the lazy refresh is the primary renewal trigger; an optional Vercel Cron entry can call the secret-protected `/internal/cron/renewals` endpoint. Serverless rate-limit counters are per instance (accepted MVP limitation).
 - JWT is stored in `localStorage`; acceptable for the MVP, documented as a limitation (httpOnly cookies would be more secure against XSS).
 - No offline support; the client requires the API.
 
@@ -370,7 +371,8 @@ Four MongoDB collections, all with `timestamps: true`. Every document except `Us
 |---|---|---|
 | MongoDB connection string (`MONGODB_URI`) | Running the app locally, seeding demo data, live verification | User-provided in `server/.env` (Atlas or local MongoDB). Automated tests use `mongodb-memory-server` and need no credentials. |
 | Code0 (VS Code extension) | Required AI-assisted development activities | User runs Code0 at defined checkpoints; results are verified and recorded in `CODE0_USAGE.md`. |
-| Deployment accounts (Render, Vercel, Atlas) | Public live demo | Optional; requires user credentials. Not assumed configured. |
+| Deployment accounts (Vercel, MongoDB Atlas) | Public live demo; Vercel hosts the SPA + serverless API, Atlas hosts MongoDB | Optional; requires user accounts/credentials. Not assumed configured. |
+| `CRON_SECRET` (optional) | Enables the protected renewal sweep endpoint for Vercel Cron or another scheduler | Optional; lazy refresh already works without it |
 | Git identity | Commit authorship | Repo-local placeholder until user overrides. |
 
 No credentials or secrets are committed. `.env` files are git-ignored; `.env.example` files document required variables.
@@ -422,7 +424,8 @@ Code0 (VS Code extension, `frigga.code0`) is a required part of the development 
 - In-app alerts only; no email/push notifications.
 - No team workspaces, roles or sharing.
 - JWT stored in `localStorage`.
-- Cron runs inside the API process; free-tier sleep is mitigated by lazy refresh, and alerts are evaluated in UTC.
+- Cron runs inside the API process only when `CRON_ENABLED=true`; on serverless (Vercel) it is disabled and lazy refresh (plus the optional protected cron endpoint) keeps renewals and alerts correct. Alert day boundaries are evaluated in UTC.
+- On serverless, auth rate-limit counters are per warm instance and reset on cold starts; acceptable for the MVP.
 - No password reset or email verification.
 - Monthly cost is computed on read; no caching (fine at target scale).
 - CSV export escapes leading formula characters (`=`, `+`, `-`, `@`) with `'`.
@@ -442,7 +445,12 @@ JWT_EXPIRES_IN=7d
 CLIENT_ORIGIN=http://localhost:5173
 CRON_SCHEDULE=0 6 * * *
 CRON_ENABLED=true
+# Optional: enables GET|POST /api/v1/internal/cron/renewals for external schedulers (e.g. Vercel Cron)
+CRON_SECRET=
 ```
+
+- On serverless (Vercel) set `CRON_ENABLED=false`; the lazy refresh remains the primary renewal trigger.
+- Production environment variables live in the hosting provider's dashboard (never committed).
 
 - `CLIENT_ORIGIN` may contain a comma-separated list of allowed origins.
 - In production, `JWT_SECRET` must be at least 16 characters and not the example value.
@@ -453,6 +461,8 @@ CRON_ENABLED=true
 ```
 VITE_API_URL=http://localhost:5000/api/v1
 ```
+
+- Local development uses the absolute URL above. On Vercel's single-project deployment set `VITE_API_URL=/api/v1` (same origin as the serverless API).
 
 ---
 
