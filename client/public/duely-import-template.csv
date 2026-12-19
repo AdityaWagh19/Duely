@@ -1,0 +1,3 @@
+name,vendor,category,cost,billingCycle,nextRenewalDate,seats,autoRenew,status,owner,notes
+Figma Organization,Figma,Design,1200,quarterly,2027-03-15,5,true,active,Priya,Design team plan
+GitHub Team,GitHub,Dev Tools,4200,yearly,2027-01-20,10,true,active,Aditya,Annual billing

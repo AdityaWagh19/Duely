@@ -144,7 +144,7 @@ Execution order for building the MVP defined in `DUELY_MASTER_DOC.md` and `DESIG
 
 ## Phase 4 — Core product UI: dashboard, subscriptions, budgets, notifications, settings
 
-**Status:** In progress
+**Status:** Done — implementation + 47 client tests + production build passing (2026-12-19); browser QA and Code0 C3 consolidated into Phase 6
 
 **Objective:** Complete the primary user workflows in the browser against the real API.
 
@@ -182,7 +182,7 @@ Execution order for building the MVP defined in `DUELY_MASTER_DOC.md` and `DESIG
 
 ## Phase 5 — CSV import / export (backend + UI)
 
-**Status:** Not started
+**Status:** Done — implementation + 59 CSV tests (server total 258) + 61 client tests + production build passing (2026-12-19); browser QA and Code0 C4 consolidated into Phase 6
 
 **Objective:** Spreadsheet-friendly migration and reporting with robust validation and a clear import report.
 
@@ -213,7 +213,7 @@ Execution order for building the MVP defined in `DUELY_MASTER_DOC.md` and `DESIG
 
 ## Phase 6 — QA, documentation and release readiness
 
-**Status:** Not started
+**Status:** In progress — starting 2026-12-19
 
 **Objective:** Prove the application works end to end, meet coverage and quality targets, finish documentation and prepare the repository for hand-off.
 

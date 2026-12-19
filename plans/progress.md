@@ -3,8 +3,8 @@
 > Live status document. Update at every phase boundary or significant change.
 
 **Last updated:** 2026-12-19
-**Current phase:** Phase 3 complete (client foundation, 19 Vitest tests, production build passing) → **starting Phase 4** (core product UI)
-**Overall status:** In progress — Atlas connected for live runs; C3–C5 consolidated into one genuine Code0 review at the end (developer direction)
+**Current phase:** Phase 5 complete (core product UI + CSV import/export implemented and tested) → **starting Phase 6** (QA, docs, release readiness)
+**Overall status:** In progress — Atlas connected for live runs; C3–C5 consolidated into one genuine Code0 review at the end (developer direction); browser/E2E verification pending
 
 ---
 
@@ -16,9 +16,9 @@
 | 1 | Backend foundation: auth + subscription CRUD | **Done** | Code + tests; **Code0 C1** verified (per-user API rate limit, HS256-only JWT verify, page cap) and recorded in `CODE0_USAGE.md`; 126 passing |
 | 2 | Analytics, budgets, renewal engine, notifications | **Done** | Services, routes, cron job, lazy/forced refresh wiring and tests complete; **Code0 C2** review verified with fixture/edge-case tests and recorded in `CODE0_USAGE.md`; 199 passing |
 | 3 | Frontend foundation: design system, auth, app shell | **Done** | Vite + React 18 client, Dock CSS tokens/styles, API client, Auth/Toast contexts, auth pages, guards, AppLayout, Vitest 19 passing + production build ✓ |
-| 4 | Core product UI: dashboard, subscriptions, budgets, notifications, settings | **In progress** | Pages + chart/budget components + notification bell next |
-| 5 | CSV import/export (backend + UI) | Not started | CSV service, routes, tests + page |
-| 6 | QA, docs, release readiness | Not started | Final review, coverage, Vercel artifacts (`api/index.js`, `vercel.json`), seed, browser verification |
+| 4 | Core product UI: dashboard, subscriptions, budgets, notifications, settings | **Done** | Dashboard, Subscriptions, Budgets, Settings pages; chart/budget/notification components; client tests 47 passing + production build passing (before Phase 5); browser QA scheduled in Phase 6 |
+| 5 | CSV import/export (backend + UI) | **Done** | CSV parse/validate/import/export service, multer routes, 59 CSV tests (server total 258 passing, 14 suites), ImportExportPage, template CSV; client tests 61 passing + build passing; browser QA scheduled in Phase 6 |
+| 6 | QA, docs, release readiness | In progress | Final review, coverage check, Vercel artifacts (`api/index.js`, `vercel.json`), seed, browser verification, combined Code0 C3–C5 |
 | 7 | Deployment on Vercel (optional) | **Blocked** | Requires developer's Vercel + Atlas accounts/credentials; artifacts built in Phase 6 |
 
 ---
@@ -66,14 +66,29 @@
 - Pages/layouts: `AuthLayout` (split brand panel + mobile header strip), `LoginPage`, `RegisterPage` (client validation, server field errors, pending states, autocomplete), `AppLayout` (sticky navbar, pill nav links, user menu with Settings/Log out, mobile hamburger sheet, skip link), `NotFoundPage`, and Phase 4/5 placeholder pages for Dashboard, Subscriptions, Budgets, Import & Export and Settings.
 - Tests: Vitest (`src/tests/format.test.js`, `src/tests/errors.test.js`) — **19 tests passing across 2 files**; `npm run build` succeeds (bundle ~253 kB JS / 31 kB CSS before gzip). Browser verification scheduled with Phase 6 QA.
 
+### Phase 4 (implementation complete, browser QA pending Phase 6)
+- Dashboard (`DashboardPage`, `MetricCard`, `SpendByCategoryChart`): parallel summary/upcoming/category/budget loading, onboarding hero for empty accounts, metric cards, lazily loaded Recharts donut (`React.lazy` dynamic import inside `Suspense`) + legend, upcoming renewals list, budgets-at-a-glance; loading skeletons, error/retry.
+- Subscriptions (`SubscriptionsPage`, `SubscriptionTable`, `SubscriptionForm`): URL-driven search/filter/sort/pagination, responsive table-to-cards layout, add/edit modal (`?new=1` deep link opens add modal then clears the param), delete confirmation with last-row-of-page fallback, validation errors mapped to fields.
+- Budgets (`BudgetsPage`, `BudgetForm`, `BudgetProgress`): eight canonical category cards combined with live spend, set/edit modal (locked category when editing) and remove confirmation; status badge/bar always render with accessible progressbar attributes.
+- Notifications (`NotificationBell`): 60 s polling, refresh on open, unread badge, mark one/all read, outside-click/Escape/route-change close, mobile sheet positioning.
+- Settings (`SettingsPage`): read-only email, name/currency/alert-window form with dirty-state save, inline field errors, AuthContext update.
+- Utilities `utils/subscription.js` (form values/payload/validation/query helpers), `utils/profile.js`; extended `utils/format.js` (`formatPercent`, `isValidDateOnly`, `daysUntilDateOnly`); modal focus (`[data-autofocus]`) and body scroll lock; icon additions.
+- Styling in `components.css` / `layout.css` using tokens only (grep confirms no raw color literals outside `tokens.css`).
+- Tests: **47 Vitest tests passing across 4 files** (`format`, `errors`, `subscription`, `profile`); `npm run build` passes (main ~306 kB JS / 97 kB gzip + lazy chart chunk, CSS ~44 kB). Browser verification deferred to Phase 6 QA.
+
+### Phase 5 (implementation complete, browser QA pending Phase 6)
+- Server CSV service `services/csv.service.js`: `csv-parse/sync` with BOM handling, trimmed case-insensitive headers, unknown columns ignored, duplicate/missing headers rejected, row numbering including header, free column order, per-row validation mirroring subscription rules (plain decimal cost 0–1e9, strict calendar dates, canonical enums, defaults for empty optional cells, length limits), wrong-column-count rows reported individually, limits 1 MB / 500 rows; all-file validation before `insertMany(..., { ordered: false })`; forced `ensureFreshForUser(userId, { force: true })` after import; export with canonical columns, oldest-first, UTF-8 BOM, RFC 4180 quoting, `'`-prefixing for formula-leading text cells, plain-decimal formatting for very small costs so exports re-import cleanly.
+- Routes/controllers: `POST /api/v1/import/csv` (auth, per-user API limiter, multer memory storage with 1 MB limit, `.csv` filename + CSV-compatible MIME allowlist, missing file 400) and `GET /api/v1/export/csv` (auth, limiter, `text/csv; charset=utf-8`, attachment filename `duely-subscriptions-YYYY-MM-DD.csv`); auth applied per route so unknown routes still return 404.
+- Tests: `tests/unit/csv.test.js` (47 tests: parsing, defaults, quoting/BOM/CRLF, ordering, row/whole-file errors, formula escaping, plain-decimal small costs) and `tests/integration/csv.test.js` (12 tests: valid import, defaults/enums, partial success with exact rows, all-invalid, whole-file 400s, missing/wrong files, MIME/extension, 1 MB → 413, forced renewal refresh + alerts, export headers/BOM/oldest-first/isolation, export → import round-trip). **59 CSV tests**; full server suite **258 passing across 14 suites**; coverage 93.42% statements (services 95.59%, middleware 82.24%, utils 96.51%).
+- Client: `utils/importExport.js` (file validation, file-size formatting, import summary copy, blob download trigger, canonical columns), `ImportExportPage` (accessible dropzone picker with drag/drop + keyboard focus ring, template download link, disabled/pending import button, inline/API error handling, live-region import report with stat cards, note and failed-rows table, View subscriptions link; Export card with column details and blob download + toast), `public/duely-import-template.csv` (canonical header + two valid example rows), `arrow-right` icon, responsive token-only CSS.
+- Client tests: `importExport.test.js` (validation cases, size formatting, summary tones/copy, download cleanup, template integrity); **61 Vitest tests passing across 5 files**; `npm run build` passes (main ~316 kB JS / 100 kB gzip + lazy chart chunk, CSS ~51 kB / 9.1 kB gzip); template present in `dist/`.
+
 ---
 
 ## 3. Pending work (next actions)
 
-1. Phase 4 (in progress): dashboard, subscriptions table + add/edit/delete modals, budgets grid, notification bell, import/export page UI (wired to API in Phase 5), settings, plus `SpendByCategoryChart` and `BudgetProgress` components.
-2. Phase 5: CSV parsing service, import/export endpoints + tests (unit `csvRows` + integration), import/export page wiring + template.
-3. Phase 6: QA, full server coverage check, consolidated genuine Code0 review (C3–C5) with independent verification, documentation/README, Vercel artifacts (`api/index.js`, `vercel.json`), live seed + browser verification on Atlas.
-4. Phase 7 (optional): deploy to Vercel once credentials/access are provided.
+1. Phase 6: QA and coverage check, browser/E2E verification of all core workflows and mobile width with screenshots, Vercel artifacts (`api/index.js`, `vercel.json`), seed script pass, README/docs, consolidated genuine Code0 review (C3–C5) with independent verification, clean-clone check, commit/push.
+2. Phase 7 (optional): deploy to Vercel once credentials/access are provided.
 
 ---
 
@@ -108,12 +123,12 @@
 
 | Area | Status | Last run | Notes |
 |---|---|---|---|
-| Server unit tests (money, dates, budget, renewal rolling/wording, cron wiring, rate limiter) | In progress | 2026-12-19 | money (incl. budget thresholds), dates, renewal helpers, renewal-job wiring and rate limiter pass; CSV rows pending Phase 5 |
-| Server integration tests (auth, subscriptions, analytics, budgets, notifications, renewals, scheduler, CSV) | In progress | 2026-12-19 | Auth, subscriptions, analytics (incl. fixture/edge cases), budgets, notifications, renewals and scheduler endpoint pass — 199 tests across 12 suites total; CSV pending Phase 5 |
-| Client unit tests (Vitest: formatting/errors) | Passing | 2026-12-19 | 19 tests across 2 files (`format.test.js`, `errors.test.js`) |
-| Client production build | Passing | 2026-12-19 | `npm run build` succeeds (~253 kB JS, ~31 kB CSS before gzip) |
+| Server unit tests (money, dates, budget, renewal rolling/wording, cron wiring, rate limiter, CSV parsing/export) | Passing | 2026-12-19 | All unit suites pass; CSV unit suite (47 tests) covers parsing, defaults, escaping, limits and plain-decimal round trip; full suite 258 tests / 14 suites |
+| Server integration tests (auth, subscriptions, analytics, budgets, notifications, renewals, scheduler, CSV) | Passing | 2026-12-19 | All suites pass including CSV import/export, round trip, forced refresh, MIME/extension, 1 MB → 413, row-number reporting: **258 tests across 14 suites** |
+| Client unit tests (Vitest: formatting, errors, subscription/profile helpers, import/export helpers) | Passing | 2026-12-19 | **61 tests across 5 files** (`format`, `errors`, `subscription`, `profile`, `importExport`) |
+| Client production build | Passing | 2026-12-19 | `npm run build` succeeds (~316 kB JS / 100 kB gzip + lazy chart chunk, ~51 kB CSS / 9.1 kB gzip); template copied to `dist/` |
 | Browser / E2E verification against real DB | Not started | — | Atlas configured in `server/.env`; run against the seeded DB in Phase 6 |
-| Coverage target (≥ 70% services/middleware/utils) | Interim check ✓ | 2026-12-19 | 91.4% statements overall; services 95.0%, middleware 78.5%, utils 96.5%; final check after Phase 5 CSV tests |
+| Coverage target (≥ 70% services/middleware/utils) | Interim check ✓ | 2026-12-19 | 93.42% statements overall; services 95.59%, middleware 82.24%, utils 96.51%; CSV service 96.47% statements |
 
 ---
 
@@ -143,3 +158,5 @@ Only completed and verified activities are added to `CODE0_USAGE.md`.
 | 2026-12-19 | Phase 2 backend implemented: analytics pipelines/endpoints, budgets, notifications, idempotent renewal engine (cron + lazy/forced refresh), protected scheduler endpoint, lifecycle cascades; 70 new tests added (196 total, 12 suites, all passing; interim coverage 91.4% statements). |
 | 2026-12-19 | Code0 C2 recorded: analytics pipeline review + assistant-completed fixture/edge-case verification (`analytics.test.js` additions); 199 tests passing; scratch fixture removed; commit `9818c54`; Phase 2 closed. |
 | 2026-12-19 | Phase 3 completed: Vite + React 18 client foundation — Dock tokens/base/components/layout CSS, API client + resource modules, format/error utils, AuthContext + ToastContext, auth pages, guards, AppLayout, NotFound, placeholder pages; 19 Vitest tests passing; production build succeeds. |
+| 2026-12-19 | Phase 4 implemented: Dashboard, Subscriptions, Budgets, Settings pages; BudgetProgress, SubscriptionForm, SubscriptionTable, SpendByCategoryChart (lazy), MetricCard, ErrorPanel, NotificationBell work; 47 Vitest tests passing; production build succeeds. Browser QA carried to Phase 6. |
+| 2026-12-19 | Phase 5 implemented: CSV server service/routes/controllers (`POST /import/csv`, `GET /export/csv`) with 59 new tests (258 server tests / 14 suites passing, coverage 93.42% statements); ImportExportPage UI, `importExport` utilities/tests, template CSV; client 61 tests passing, production build succeeds. |

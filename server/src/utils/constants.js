@@ -22,6 +22,21 @@ const CYCLE_LABELS = Object.freeze({
 });
 
 const MAX_COST = 1_000_000_000;
+const MAX_CSV_BYTES = 1024 * 1024;
+const MAX_CSV_ROWS = 500;
+const CSV_COLUMNS = Object.freeze([
+  'name',
+  'vendor',
+  'category',
+  'cost',
+  'billingCycle',
+  'nextRenewalDate',
+  'seats',
+  'autoRenew',
+  'status',
+  'owner',
+  'notes',
+]);
 
 module.exports = {
   CATEGORIES,
@@ -30,4 +45,7 @@ module.exports = {
   CURRENCIES,
   CYCLE_LABELS,
   MAX_COST,
+  MAX_CSV_BYTES,
+  MAX_CSV_ROWS,
+  CSV_COLUMNS,
 };
