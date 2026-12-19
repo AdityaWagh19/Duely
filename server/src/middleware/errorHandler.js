@@ -67,7 +67,7 @@ function errorHandler(err, req, res, next) {
   // Multer upload errors.
   if (err && err.name === 'MulterError') {
     if (err.code === 'LIMIT_FILE_SIZE') {
-      return sendError(res, 413, 'PAYLOAD_TOO_LARGE', 'CSV file must be 1 MB or smaller');
+      return sendError(res, 413, 'PAYLOAD_TOO_LARGE', 'File must be 1 MB or smaller');
     }
     return sendError(res, 400, 'VALIDATION_ERROR', `File upload error: ${err.message}`);
   }

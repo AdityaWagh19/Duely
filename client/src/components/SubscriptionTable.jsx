@@ -36,8 +36,8 @@ export default function SubscriptionTable({ subscriptions, currency = 'INR', onE
           <tr>
             <th scope="col">Name</th>
             <th scope="col">Category</th>
-            <th scope="col">Cost</th>
-            <th scope="col">Monthly</th>
+            <th scope="col" className="table__cell--num">Cost</th>
+            <th scope="col" className="table__cell--num">Monthly</th>
             <th scope="col">Next renewal</th>
             <th scope="col">Status</th>
             <th scope="col" className="table__cell--right">
@@ -59,13 +59,13 @@ export default function SubscriptionTable({ subscriptions, currency = 'INR', onE
                 <td data-label="Category">
                   <CategoryTag category={subscription.category} />
                 </td>
-                <td data-label="Cost">
+                <td data-label="Cost" className="table__cell--num">
                   <span className="nowrap">
                     {formatMoney(subscription.cost, currency)}{' '}
                     <span className="table__cycle">/ {cycleLabel}</span>
                   </span>
                 </td>
-                <td data-label="Monthly">
+                <td data-label="Monthly" className="table__cell--num">
                   <span className="table__emphasis nowrap">
                     {formatMoney(subscription.monthlyCost, currency)}
                   </span>

@@ -32,10 +32,22 @@
   --color-info-soft: #eaf3ff;
   --color-overlay: rgba(18, 23, 34, 0.45);
 
-  /* Semantic extensions used by components (DESIGN.md 12.5) */
+  /* Semantic extensions used by components */
   --color-danger-border: #f2c6c2;
-  --color-track: #f1efeb;
+  --color-track: #eef1f6;
   --color-auth-glow: rgba(0, 104, 249, 0.16);
+  --color-app-bg: #f6f8fd;
+  --color-frost: #f4f8ff;
+  --color-mist: #eef4ff;
+  --color-border-soft: #e7ebf2;
+  --color-border-strong: #d5dbe6;
+  --color-surface-muted: #f3f5f9;
+  --color-tint-peach: #fff4ea;
+  --color-tint-blue: #edf4ff;
+  --color-tint-lavender: #f2efff;
+  --color-tint-mint: #eaf7f0;
+  --color-tint-lemon: #fff7e5;
+  --color-tint-blush: #fdf0f5;
 
   /* Chart palette (category order: Cloud, Dev Tools, Design, Communication, Marketing, Analytics, Security, Other) */
   --chart-1: #0068f9;
@@ -48,36 +60,43 @@
   --chart-8: #64748b;
 
   /* Typography */
-  --font-sans: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --text-caption: 13px;
   --leading-caption: 1.5;
-  --tracking-caption: 0.077px;
+  --tracking-caption: 0.005em;
   --text-label: 14px;
   --text-body: 16px;
-  --leading-body: 1.56;
+  --leading-body: 1.6;
   --text-subheading: 18px;
   --leading-subheading: 1.5;
   --text-heading-sm: 20px;
-  --leading-heading-sm: 1.38;
+  --leading-heading-sm: 1.35;
   --text-heading: 24px;
-  --leading-heading: 1.33;
+  --leading-heading: 1.28;
   --text-heading-lg: 40px;
-  --leading-heading-lg: 1.25;
+  --leading-heading-lg: 1.16;
   --text-heading-xl: 48px;
-  --leading-heading-xl: 1.2;
+  --leading-heading-xl: 1.14;
   --text-display: 57px;
-  --leading-display: 1.09;
+  --leading-display: 1.08;
   --text-display-lg: 84px;
-  --leading-display-lg: 1.06;
+  --leading-display-lg: 1.04;
+  --text-hero: clamp(2.75rem, 6.2vw, 4.75rem);
+  --leading-hero: 1.04;
+  --tracking-display: -0.04em;
+  --tracking-heading: -0.025em;
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
+  --font-weight-extrabold: 800;
 
   /* Spacing */
   --spacing-unit: 8px;
   --spacing-8: 8px;
+  --spacing-12: 12px;
   --spacing-16: 16px;
+  --spacing-20: 20px;
   --spacing-24: 24px;
   --spacing-32: 32px;
   --spacing-40: 40px;
@@ -95,24 +114,35 @@
   /* Radii */
   --radius-sm: 8px;
   --radius-input: 12px;
-  --radius-cards: 16px;
+  --radius-cards: 20px;
+  --radius-xl: 28px;
   --radius-modal: 24px;
-  --radius-buttons: 48px;
-  --radius-navitems: 48px;
+  --radius-buttons: 100px;
+  --radius-navitems: 100px;
   --radius-icons: 60px;
   --radius-pills: 100px;
 
   /* Shadows */
-  --shadow-subtle: rgba(0, 0, 0, 0.07) 0 1px 1px 0, rgba(0, 0, 0, 0.04) 0 -1px 1px 0 inset, rgba(0, 0, 0, 0.14) 0 0 0 0.5px inset;
+  --shadow-subtle: rgba(18, 23, 34, 0.06) 0 1px 2px 0, rgba(18, 23, 34, 0.04) 0 0 0 1px;
+  --shadow-card: rgba(18, 23, 34, 0.04) 0 1px 2px 0, rgba(18, 23, 34, 0.06) 0 12px 32px -20px;
+  --shadow-float: rgba(18, 23, 34, 0.1) 0 28px 64px -30px, rgba(18, 23, 34, 0.06) 0 8px 20px -12px;
+  --shadow-pill: rgba(18, 23, 34, 0.08) 0 1px 2px 0, rgba(18, 23, 34, 0.06) 0 4px 12px -6px;
   --shadow-lg: rgba(0, 0, 0, 0.04) 0 20px 20px -8px;
   --shadow-focus: 0 0 0 3px rgba(0, 104, 249, 0.3);
   --shadow-focus-danger: 0 0 0 3px rgba(180, 35, 24, 0.22);
 
-  /* Gradients — only the auth brand panel, onboarding hero and metric cards */
-  --gradient-auth-brand: radial-gradient(circle at 86% 90%, var(--color-auth-glow) 0, rgba(0, 104, 249, 0) 48%), linear-gradient(155deg, var(--color-canvas-cream) 0%, var(--color-powder-blue) 58%, var(--color-lavender-mist) 100%);
-  --gradient-metric: linear-gradient(180deg, var(--color-surface-ivory) 0%, var(--color-pure-white) 100%);
+  /* Gradients */
+  --gradient-auth-brand: radial-gradient(circle at 88% 88%, rgba(0, 104, 249, 0.16) 0, rgba(0, 104, 249, 0) 48%), radial-gradient(circle at 8% 8%, rgba(103, 54, 235, 0.1) 0, rgba(103, 54, 235, 0) 42%), linear-gradient(155deg, #f4f8ff 0%, #e8f1ff 52%, #f1edff 100%);
+  --gradient-metric: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
   --gradient-hero: radial-gradient(circle at 92% 18%, var(--color-auth-glow) 0, rgba(0, 104, 249, 0) 52%), linear-gradient(135deg, var(--color-canvas-cream) 0%, var(--color-info-soft) 100%);
+  --gradient-home-hero: radial-gradient(60% 55% at 84% 6%, rgba(103, 54, 235, 0.1) 0%, rgba(103, 54, 235, 0) 60%), radial-gradient(70% 60% at 8% 0%, rgba(0, 104, 249, 0.14) 0%, rgba(0, 104, 249, 0) 55%), linear-gradient(180deg, #eaf3ff 0%, #f4f8ff 46%, #ffffff 100%);
+  --gradient-panel-soft: linear-gradient(140deg, #f1f6ff 0%, #f4f1ff 100%);
+  --gradient-cta: radial-gradient(50% 80% at 88% 20%, rgba(103, 54, 235, 0.12) 0%, rgba(103, 54, 235, 0) 70%), linear-gradient(135deg, #eaf3ff 0%, #f2efff 58%, #fdf3ea 100%);
+  --gradient-card-peach: linear-gradient(160deg, #fff7f0 0%, #fff1e3 100%);
+  --gradient-card-blue: linear-gradient(160deg, #f1f7ff 0%, #e7f1ff 100%);
+  --gradient-card-lavender: linear-gradient(160deg, #f6f3ff 0%, #efeafe 100%);
 
   /* Motion */
   --transition-fast: 150ms ease;
+  --transition-base: 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }

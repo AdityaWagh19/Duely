@@ -1,0 +1,107 @@
+1
+00:00:03,049 --> 00:00:06,995
+Meet Duely: every subscription, finally in one place.
+
+2
+00:00:06,995 --> 00:00:17,050
+Create your account in seconds. No card required.
+
+3
+00:00:17,050 --> 00:00:21,119
+A fresh workspace. Open Connectors to let Duely find your subscriptions.
+
+4
+00:00:21,119 --> 00:00:23,688
+Duely reads billing details from a receipt, a bank statement, or Gmail when connected.
+
+5
+00:00:23,688 --> 00:00:26,566
+It extracts the service, amount, cycle and renewal date. You review every match.
+
+6
+00:00:26,566 --> 00:00:29,097
+Pick a popular tool like ChatGPT to add it faster.
+
+7
+00:00:29,097 --> 00:00:33,164
+Choose how Duely gets the details. No ChatGPT password is ever requested.
+
+8
+00:00:33,164 --> 00:00:36,657
+The sample receipt becomes a reviewable match with plan, amount and renewal date.
+
+9
+00:00:36,657 --> 00:00:39,525
+Nothing is saved until you approve it.
+
+10
+00:00:39,525 --> 00:00:44,081
+One subscription tracked. Next, a bank statement will find the rest.
+
+11
+00:00:44,081 --> 00:00:48,459
+Upload a bank statement CSV. Duely looks for repeating amounts and intervals.
+
+12
+00:00:48,459 --> 00:00:52,627
+Four matches found: Netflix, Figma, Acme Design Studio and Amazon Prime.
+
+13
+00:00:52,627 --> 00:00:55,856
+All four are added with normalized monthly costs.
+
+14
+00:00:55,856 --> 00:01:00,011
+Five subscriptions in one list, with billing cycles and renewal dates.
+
+15
+00:01:00,011 --> 00:01:04,042
+Search and filters update the list and the URL as you type.
+
+16
+00:01:04,042 --> 00:01:08,953
+Budgets track live spend per category.
+
+17
+00:01:08,953 --> 00:01:14,467
+Design is over budget: 3,910 a month against a 3,000 limit.
+
+18
+00:01:14,467 --> 00:01:18,508
+Other lands on track at 63.65% of its 2,000 rupee limit.
+
+19
+00:01:18,508 --> 00:01:21,949
+Raise the renewal alert window so upcoming charges surface early.
+
+20
+00:01:21,949 --> 00:01:24,848
+Three renewals now fall inside the next 30 days.
+
+21
+00:01:24,848 --> 00:01:27,861
+Netflix, Acme Design Studio and ChatGPT appear in the bell before they charge.
+
+22
+00:01:27,861 --> 00:01:30,980
+Mark alerts read once you have seen them.
+
+23
+00:01:30,980 --> 00:01:33,417
+The dashboard brings it together: 5,182.92 rupees a month and 62,195 a year.
+
+24
+00:01:33,417 --> 00:01:37,777
+Budgets and upcoming renewals stay visible beside the category breakdown.
+
+25
+00:01:37,777 --> 00:01:41,431
+Export every subscription to a clean CSV for spreadsheets or backup.
+
+26
+00:01:41,431 --> 00:01:42,916
+Spreadsheet-ready, Excel-safe and re-importable without changes.
+
+27
+00:01:42,916 --> 00:01:47,510
+Duely. Every subscription, finally in one place.

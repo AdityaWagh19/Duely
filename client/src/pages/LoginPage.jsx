@@ -1,11 +1,15 @@
-import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { fieldErrors, getApiError } from '../utils/errors';
 import Icon from '../components/Icon';
 import Spinner from '../components/Spinner';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DEMO_CREDENTIALS = Object.freeze({
+  email: 'demo@duely.app',
+  password: 'DemoPass123!',
+});
 
 function validate(values) {
   const errors = {};
@@ -26,12 +30,15 @@ export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [pending, setPending] = useState(false);
+  const [demoPending, setDemoPending] = useState(false);
+  const demoStarted = useRef(false);
 
   function clearFieldError(field) {
     setErrors((current) => (current[field] ? { ...current, [field]: undefined } : current));
@@ -63,12 +70,40 @@ export default function LoginPage() {
     }
   }
 
+  async function handleDemoLogin() {
+    if (demoPending) return;
+    setErrors({});
+    setFormError('');
+    setEmail(DEMO_CREDENTIALS.email);
+    setPassword(DEMO_CREDENTIALS.password);
+    setDemoPending(true);
+    try {
+      await login(DEMO_CREDENTIALS);
+      navigate('/dashboard', { replace: true });
+    } catch {
+      setFormError(
+        'The demo workspace is not available right now. Sign in with your own account or create one.',
+      );
+    } finally {
+      setDemoPending(false);
+    }
+  }
+
+  useEffect(() => {
+    if (searchParams.get('demo') !== '1' || demoStarted.current) return;
+    demoStarted.current = true;
+    handleDemoLogin();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const busy = pending || demoPending;
+
   return (
     <>
       <div className="auth-form__heading">
         <h1 className="auth-form__title">Welcome back</h1>
         <p className="auth-form__subtitle">
-          Sign in to see your normalized spend, renewals and budgets.
+          Sign in to see your monthly spend, renewals and budgets.
         </p>
       </div>
 
@@ -99,7 +134,7 @@ export default function LoginPage() {
             aria-invalid={errors.email ? 'true' : undefined}
             aria-describedby={errors.email ? 'login-email-error' : undefined}
             required
-            disabled={pending}
+            disabled={busy}
           />
           {errors.email ? (
             <p id="login-email-error" className="form-error" role="alert">
@@ -127,7 +162,7 @@ export default function LoginPage() {
             aria-invalid={errors.password ? 'true' : undefined}
             aria-describedby={errors.password ? 'login-password-error' : undefined}
             required
-            disabled={pending}
+            disabled={busy}
           />
           {errors.password ? (
             <p id="login-password-error" className="form-error" role="alert">
@@ -136,11 +171,28 @@ export default function LoginPage() {
           ) : null}
         </div>
 
-        <button type="submit" className="btn btn--primary btn--block auth-form__submit" disabled={pending}>
+        <button type="submit" className="btn btn--primary btn--block auth-form__submit" disabled={busy}>
           {pending ? <Spinner size={16} /> : null}
           {pending ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
+
+      <div className="auth-divider" role="separator" aria-label="Other sign in options">
+        <span>or</span>
+      </div>
+
+      <button
+        type="button"
+        className="btn btn--ghost btn--block auth-demo-btn"
+        onClick={handleDemoLogin}
+        disabled={busy}
+      >
+        {demoPending ? <Spinner size={16} /> : <Icon name="sparkles" size={17} />}
+        {demoPending ? 'Opening the demo…' : 'Try the live demo'}
+      </button>
+      <p className="auth-demo-hint">
+        Opens a ready-made workspace with sample subscriptions so you can explore right away.
+      </p>
 
       <p className="auth-form__switch">
         New to Duely? <Link to="/register">Create an account</Link>

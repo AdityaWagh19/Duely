@@ -42,9 +42,37 @@ const STATUS_OPTIONS = [
   { value: 'cancelled', label: 'Cancelled' },
 ];
 
-export default function SubscriptionForm({ subscription, currency = 'INR', onClose, onSaved }) {
+function defaultRenewalDate() {
+  const now = new Date();
+  const future = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 30),
+  );
+  return `${future.getUTCFullYear()}-${String(future.getUTCMonth() + 1).padStart(2, '0')}-${String(
+    future.getUTCDate(),
+  ).padStart(2, '0')}`;
+}
+
+function initialValues(subscription, preset) {
+  const base = subscriptionToFormValues(subscription);
+  if (subscription || !preset) return base;
+  return {
+    ...base,
+    name: preset.name || base.name,
+    vendor: preset.vendor || base.vendor,
+    category: preset.category || base.category,
+    nextRenewalDate: base.nextRenewalDate || defaultRenewalDate(),
+  };
+}
+
+export default function SubscriptionForm({
+  subscription,
+  preset = null,
+  currency = 'INR',
+  onClose,
+  onSaved,
+}) {
   const isEdit = Boolean(subscription);
-  const [values, setValues] = useState(() => subscriptionToFormValues(subscription));
+  const [values, setValues] = useState(() => initialValues(subscription, preset));
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [pending, setPending] = useState(false);
@@ -125,6 +153,12 @@ export default function SubscriptionForm({ subscription, currency = 'INR', onClo
       }
     >
       <form id="subscription-form" className="form-grid" onSubmit={handleSubmit} noValidate>
+        {preset && !isEdit ? (
+          <p className="form-prefill-note field--full">
+            <Icon name="sparkles" size={15} />
+            Prefilled from the connector catalog. Add the amount and confirm the renewal date.
+          </p>
+        ) : null}
         {formError ? (
           <div className="form-alert field--full" role="alert">
             <Icon name="alert" size={18} />
@@ -141,7 +175,7 @@ export default function SubscriptionForm({ subscription, currency = 'INR', onClo
             name="name"
             type="text"
             className="input"
-            placeholder="e.g. GitHub Team"
+            placeholder="e.g. ChatGPT Plus"
             value={values.name}
             onChange={(event) => setField('name', event.target.value)}
             required
@@ -162,7 +196,7 @@ export default function SubscriptionForm({ subscription, currency = 'INR', onClo
             name="vendor"
             type="text"
             className="input"
-            placeholder="e.g. GitHub"
+            placeholder="e.g. OpenAI"
             value={values.vendor}
             onChange={(event) => setField('vendor', event.target.value)}
             disabled={pending}

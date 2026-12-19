@@ -130,7 +130,7 @@ export default function BudgetForm({
           </select>
           {!isEdit && existingForCategory ? (
             <p className="form-hint">
-              This category already has a budget — saving will update its limit.
+              This category already has a budget. Saving will update its limit.
             </p>
           ) : null}
           {errors.category ? (

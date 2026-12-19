@@ -1,7 +1,7 @@
 import { BUDGET_STATUS_META, SUBSCRIPTION_STATUS_META } from '../utils/constants';
 
 /**
- * Status pill with a dot and text label — color is never the only signal.
+ * Status pill with a dot and text label. Color is never the only signal.
  * kind: 'subscription' (active/paused/cancelled) or 'budget' (ok/warning/exceeded).
  */
 export default function StatusBadge({ status, kind = 'subscription' }) {

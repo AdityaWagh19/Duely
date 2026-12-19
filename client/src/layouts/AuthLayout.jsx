@@ -3,9 +3,9 @@ import Brand from '../components/Brand';
 import Icon from '../components/Icon';
 
 const FEATURES = [
-  'Monthly-normalized spend across billing cycles',
-  'Renewal alerts in the app before charges land',
-  'Budget guardrails per category',
+  'Find subscriptions from receipts, statements and Gmail',
+  'One monthly total across every billing cycle',
+  'Renewal alerts and budgets before charges land',
 ];
 
 export default function AuthLayout() {
@@ -14,10 +14,10 @@ export default function AuthLayout() {
       <aside className="auth-brand" aria-label="About Duely">
         <Brand />
         <div className="auth-brand__content">
-          <p className="auth-brand__headline">Know your burn. Before it renews.</p>
+          <p className="auth-brand__headline">Every subscription, finally in one place.</p>
           <p className="auth-brand__copy">
-            Every subscription in one calm place, normalized to a monthly number you can
-            actually compare — with alerts and budgets before the next charge lands.
+            Connect your inbox and receipts, see what each tool really costs each month, and stay
+            ahead of every renewal without another spreadsheet.
           </p>
           <ul className="auth-brand__features">
             {FEATURES.map((feature) => (
@@ -29,6 +29,28 @@ export default function AuthLayout() {
               </li>
             ))}
           </ul>
+          <div className="auth-preview" aria-hidden="true">
+            <div className="auth-preview__top">
+              <div>
+                <span className="auth-preview__label">Monthly spend</span>
+                <span className="auth-preview__value">₹47,600</span>
+              </div>
+              <span className="auth-preview__chip">
+                <Icon name="trend" size={14} />
+                9 active tools
+              </span>
+            </div>
+            <div className="auth-preview__bars">
+              <span style={{ '--bar-width': '78%' }} />
+              <span style={{ '--bar-width': '52%' }} />
+              <span style={{ '--bar-width': '34%' }} />
+            </div>
+            <div className="auth-preview__foot">
+              <span>Cloud 50%</span>
+              <span>Dev Tools 12%</span>
+              <span>Design 9%</span>
+            </div>
+          </div>
         </div>
         <p className="auth-brand__footnote">Built for teams that would rather know than guess.</p>
       </aside>

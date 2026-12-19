@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
-const { User, Subscription, Budget, Notification } = require('../../models');
+const { User, Subscription, Budget, Notification, MailConnection } = require('../../models');
 
-const MODELS = [User, Subscription, Budget, Notification];
+const MODELS = [User, Subscription, Budget, Notification, MailConnection];
 
 async function connectTestDb() {
   const base = process.env.MONGO_URL;

@@ -6,6 +6,8 @@ const budgetRoutes = require('./budget.routes');
 const notificationRoutes = require('./notification.routes');
 const internalRoutes = require('./internal.routes');
 const csvRoutes = require('./csv.routes');
+const connectionRoutes = require('./connection.routes');
+const discoverRoutes = require('./discover.routes');
 
 const router = express.Router();
 
@@ -19,6 +21,8 @@ router.use('/analytics', analyticsRoutes);
 router.use('/budgets', budgetRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/internal', internalRoutes);
+router.use('/connections', connectionRoutes);
 router.use(csvRoutes);
+router.use(discoverRoutes);
 
 module.exports = router;

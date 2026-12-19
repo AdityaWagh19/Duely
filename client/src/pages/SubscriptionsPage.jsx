@@ -112,11 +112,17 @@ export default function SubscriptionsPage() {
     setSearchInput((current) => (current.trim() === q ? current : q));
   }, [q]);
 
-  // Deep link from the navbar/dashboard: /subscriptions?new=1 opens the add dialog once.
+  // Deep link from the connector catalog or other pages:
+  // /subscriptions?new=1 opens the add dialog, optionally prefilled with name/vendor/category.
   useEffect(() => {
     if (searchParams.get('new') !== '1') return;
-    setModal({ type: 'create' });
-    updateParams({ new: undefined });
+    const name = (searchParams.get('name') || '').trim().slice(0, 80);
+    const vendor = (searchParams.get('vendor') || '').trim().slice(0, 80);
+    const categoryParam = searchParams.get('category');
+    const category = CATEGORIES.includes(categoryParam) ? categoryParam : '';
+    const preset = name || vendor || category ? { name, vendor, category } : null;
+    setModal({ type: 'create', preset });
+    updateParams({ new: undefined, name: undefined, vendor: undefined, category: undefined });
   }, [searchParams, updateParams]);
 
   useEffect(() => {
@@ -251,7 +257,7 @@ export default function SubscriptionsPage() {
                 id="subscriptions-search"
                 type="search"
                 className="input"
-                placeholder="Search by name, vendor or owner…"
+                placeholder="Search by name, vendor or owner"
                 maxLength={80}
                 value={searchInput}
                 onChange={(event) => setSearchInput(event.target.value)}
@@ -353,7 +359,7 @@ export default function SubscriptionsPage() {
             <EmptyState
               icon="subscriptions"
               title="No subscriptions yet"
-              description="Add the tools you pay for — or import them from a CSV — and Duely will track renewals, monthly spend and budgets for you."
+              description="Add a tool manually, or let Duely find them from your receipts, mailbox and bank statements."
               actions={
                 <>
                   <button
@@ -364,9 +370,9 @@ export default function SubscriptionsPage() {
                     <Icon name="plus" size={17} />
                     Add subscription
                   </button>
-                  <Link to="/import-export" className="btn btn--ghost">
-                    <Icon name="upload" size={17} />
-                    Import CSV
+                  <Link to="/connections" className="btn btn--ghost">
+                    <Icon name="connectors" size={17} />
+                    Open connectors
                   </Link>
                 </>
               }
@@ -398,6 +404,7 @@ export default function SubscriptionsPage() {
       {modal?.type === 'create' ? (
         <SubscriptionForm
           currency={currency}
+          preset={modal.preset}
           onClose={() => setModal(null)}
           onSaved={handleSaved}
         />

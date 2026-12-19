@@ -117,12 +117,12 @@ export default function DashboardPage() {
   const header = (
     <PageHeader
       title="Dashboard"
-      subtitle={`Your subscription burn at a glance — ${formatLongDate(new Date())}.`}
+      subtitle={`Your subscription burn at a glance. ${formatLongDate(new Date())}.`}
       actions={
         <>
-          <Link to="/import-export" className="btn btn--ghost">
-            <Icon name="upload" size={17} />
-            Import CSV
+          <Link to="/connections" className="btn btn--ghost">
+            <Icon name="connectors" size={17} />
+            Connect apps
           </Link>
           <button
             type="button"
@@ -158,28 +158,39 @@ export default function DashboardPage() {
     if (isEmpty) {
       content = (
         <section className="onboarding-hero" aria-labelledby="onboarding-title">
-          <span className="onboarding-hero__eyebrow">Your first subscription</span>
+          <span className="onboarding-hero__eyebrow">Welcome to Duely</span>
           <h2 id="onboarding-title" className="onboarding-hero__title">
-            Start with the tools you already pay for.
+            Find the subscriptions you already pay for.
           </h2>
           <p className="onboarding-hero__copy">
-            Add a subscription — or import a CSV — and Duely will normalize every billing cycle
-            into one monthly number, flag upcoming renewals before they charge, and track budgets
+            Connect your inbox, scan a receipt or upload a statement. Duely turns every billing
+            cycle into one monthly number, flags renewals before they charge, and tracks budgets
             by category.
           </p>
           <div className="onboarding-hero__actions">
+            <Link to="/connections" className="btn btn--primary">
+              <Icon name="connectors" size={17} />
+              Open connectors
+            </Link>
             <button
               type="button"
-              className="btn btn--primary"
+              className="btn btn--ghost"
               onClick={() => setModalOpen(true)}
             >
               <Icon name="plus" size={17} />
-              Add subscription
+              Add manually
             </button>
-            <Link to="/import-export" className="btn btn--ghost">
-              <Icon name="upload" size={17} />
-              Import CSV
-            </Link>
+          </div>
+          <div className="onboarding-hero__steps" aria-hidden="true">
+            <span>
+              <b>1</b> Connect a mailbox or scan a receipt
+            </span>
+            <span>
+              <b>2</b> Review every match before saving
+            </span>
+            <span>
+              <b>3</b> Track renewals and budgets in one place
+            </span>
           </div>
         </section>
       );
@@ -191,6 +202,7 @@ export default function DashboardPage() {
             a.category.localeCompare(b.category),
         )
         .slice(0, 4);
+      const upcomingPreview = upcoming.slice(0, 5);
 
       content = (
         <>
@@ -210,11 +222,13 @@ export default function DashboardPage() {
             <MetricCard
               label="Active subscriptions"
               value={String(summary.activeCount)}
+              tone="mint"
               helper="Paused and cancelled are excluded"
             />
             <MetricCard
               label="Renewing in 30 days"
               value={String(upcoming.length)}
+              tone="amber"
               helper="Upcoming charges on your calendar"
             />
           </div>
@@ -242,7 +256,9 @@ export default function DashboardPage() {
                   <h2 id="upcoming-title" className="card__title">
                     Upcoming renewals
                   </h2>
-                  <p className="card__subtitle">Next 30 days</p>
+                  <p className="card__subtitle">
+                    Next 30 days · {upcoming.length} {upcoming.length === 1 ? 'renewal' : 'renewals'}
+                  </p>
                 </div>
                 <Link to="/subscriptions?sort=nextRenewalDate" className="btn btn--text btn--brand">
                   View all
@@ -257,7 +273,7 @@ export default function DashboardPage() {
                 />
               ) : (
                 <ul className="upcoming-list">
-                  {upcoming.map((item) => (
+                  {upcomingPreview.map((item) => (
                     <li key={item.id} className="upcoming-item">
                       <span className="upcoming-item__icon" aria-hidden="true">
                         <Icon name="calendar" size={18} />

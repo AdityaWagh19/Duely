@@ -50,7 +50,7 @@ const MONEY_LOCALES = {
  */
 export function formatMoney(amount, currency = 'INR') {
   const value = Number(amount);
-  if (!Number.isFinite(value)) return '—';
+  if (!Number.isFinite(value)) return 'N/A';
   const code = Object.prototype.hasOwnProperty.call(MONEY_LOCALES, currency) ? currency : 'INR';
   const whole = Math.abs(value - Math.round(value)) < 1e-9;
   return new Intl.NumberFormat(MONEY_LOCALES[code], {

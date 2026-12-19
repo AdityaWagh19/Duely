@@ -73,7 +73,7 @@ export default function RegisterPage() {
       <div className="auth-form__heading">
         <h1 className="auth-form__title">Create your account</h1>
         <p className="auth-form__subtitle">
-          Start tracking every subscription in minutes — no card required.
+          Start tracking every subscription in minutes. No card required.
         </p>
       </div>
 

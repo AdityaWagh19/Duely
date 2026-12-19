@@ -1,15 +1,34 @@
+export function BrandMark({ size = 30, className = '' }) {
+  return (
+    <span
+      className={`brand__mark${className ? ` ${className}` : ''}`}
+      aria-hidden="true"
+      style={{ width: size, height: size }}
+    >
+      <svg width={size} height={size} viewBox="0 0 32 32" fill="none" focusable="false">
+        <rect width="32" height="32" rx="9" fill="var(--color-electric-cobalt)" />
+        <circle
+          cx="16"
+          cy="16"
+          r="8.2"
+          fill="none"
+          stroke="var(--color-pure-white)"
+          strokeWidth="2.6"
+          strokeLinecap="round"
+          strokeDasharray="38 13.5"
+          transform="rotate(-80 16 16)"
+        />
+        <circle cx="22.7" cy="11.3" r="2.1" fill="var(--color-pure-white)" />
+      </svg>
+    </span>
+  );
+}
+
 export default function Brand({ className = '' }) {
   return (
     <span className={`brand${className ? ` ${className}` : ''}`}>
-      <span className="brand__mark" aria-hidden="true">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" focusable="false">
-          <path
-            d="M6 18V6h6.3c3.7 0 6.2 2.3 6.2 6s-2.5 6-6.2 6H6Zm4.1-3.1h2.1c1.7 0 2.8-1 2.8-2.9s-1.1-2.9-2.8-2.9h-2.1v5.8Z"
-            fill="currentColor"
-          />
-        </svg>
-      </span>
-      <span className="brand__word">Duely</span>
+      <BrandMark />
+      <span className="brand__word">duely</span>
     </span>
   );
 }

@@ -10,7 +10,7 @@ const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: 'dashboard', end: true },
   { to: '/subscriptions', label: 'Subscriptions', icon: 'subscriptions' },
   { to: '/budgets', label: 'Budgets', icon: 'wallet' },
-  { to: '/import-export', label: 'Import & Export', icon: 'upload' },
+  { to: '/connections', label: 'Connectors', icon: 'connectors' },
 ];
 
 function navLinkClass({ isActive }) {
@@ -98,7 +98,7 @@ export default function AppLayout() {
 
       <header className="navbar" ref={headerRef}>
         <div className="navbar__inner">
-          <Link to="/dashboard" className="brand-link" aria-label="Duely — Dashboard">
+          <Link to="/dashboard" className="brand-link" aria-label="Duely dashboard">
             <Brand />
           </Link>
 

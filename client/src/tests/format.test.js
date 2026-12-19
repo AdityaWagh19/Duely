@@ -28,8 +28,8 @@ describe('formatMoney', () => {
 
   it('falls back gracefully for invalid amounts and unknown currencies', () => {
     expect(formatMoney(null, 'INR')).toBe('₹0');
-    expect(formatMoney(undefined, 'USD')).toBe('—');
-    expect(formatMoney('not-a-number', 'INR')).toBe('—');
+    expect(formatMoney(undefined, 'USD')).toBe('N/A');
+    expect(formatMoney('not-a-number', 'INR')).toBe('N/A');
     expect(formatMoney(100, 'XYZ')).toBe('₹100');
   });
 });
