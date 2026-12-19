@@ -9,7 +9,7 @@
 
 Duely is a **modular monolith**: one React SPA talking to one Express API backed by one MongoDB database. The design optimizes for clarity, correctness and low operational cost over abstraction.
 
-1. **Thin controllers, tested services.** Controllers parse HTTP input and shape responses. Business logic (normalization, analytics, renewal sweeping, budget classification, CSV processing, receipt and statement discovery, Gmail scanning) lives in `services/` and pure helpers in `utils/`.
+1. **Thin controllers, tested services.** Controllers parse HTTP input and shape responses, with no business logic or model access. Business logic (normalization, analytics, renewal sweeping, budget classification, CSV processing, receipt and statement discovery, Gmail scanning) lives in `services/` and pure helpers in `utils/`. Services may import Mongoose models directly for query construction; cross-service orchestration stays in services rather than controllers.
 2. **Validate at the edge, enforce in the model.** Zod schemas validate every request; Mongoose adds schema-level validation and indexes as a second line of defense.
 3. **Scope everything by user.** Every query includes `userId` from the verified JWT. There are no cross-user endpoints.
 4. **UTC everywhere.** Date-only values are stored as UTC midnight and travel as `YYYY-MM-DD` strings. No local-time date parsing.
@@ -59,8 +59,7 @@ Duely/
 ├── docs/
 │   ├── DESIGN.md              # this document
 │   ├── CODE0_USAGE.md         # verified Code0 activity record
-│   ├── SUBMISSION_CHECKLIST.md
-│   ├── demo/                  # demo video, subtitles, poster
+│   ├── demo/                  # demo video and subtitles
 │   └── screenshots/           # README screenshots
 ├── server/
 │   ├── package.json, jest.config.js, .env.example
@@ -164,14 +163,14 @@ HTTP request
 
 ### 3.3 Configuration and startup
 
-- `config/env.js` loads `dotenv` and exports typed values: `NODE_ENV`, `PORT` (5000), `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN` (7d), `CLIENT_ORIGIN` (comma-separated allowlist), `CRON_SCHEDULE` (`0 6 * * *`), `CRON_ENABLED` (`true`), `CRON_SECRET` (optional). Optional Gmail OAuth settings (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY`) are read at call time by the mailbox service so Gmail sync stays disabled until configured.
+- `config/env.js` loads `dotenv` and exports typed values: `NODE_ENV`, `PORT` (5000), `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN` (7d), `CLIENT_ORIGIN` (comma-separated allowlist), `CRON_SCHEDULE` (`0 6 * * *`), `CRON_ENABLED` (`true`), `CRON_SECRET` (optional). Optional Gmail OAuth settings (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY`) are read at call time by the mailbox service so Gmail sync stays disabled until configured. Validation rejects partial Google configuration, invalid redirect URIs, and production Gmail setups without a dedicated `TOKEN_ENCRYPTION_KEY` of at least 16 characters.
   - In `test`: safe defaults (`JWT_SECRET=test-secret`) and no required DB URI (tests connect to the memory server).
   - In non-test: `MONGODB_URI` and `JWT_SECRET` are required; in production `JWT_SECRET` must be ≥ 16 chars and not the example value. `CRON_ENABLED` defaults to `false` when running on Vercel (`process.env.VERCEL`) unless explicitly set.
 - `config/db.js`: `connectDb(uri)` wraps `mongoose.connect(uri)` and caches the connection promise on `globalThis.__duelyDbPromise` so serverless invocations reuse a warm connection; resolves immediately when `mongoose.connection.readyState === 1`; clears the cache on connection failure/close so the next call retries.
 - `server.js`: validates env → connects Mongoose → starts HTTP server → starts cron (if enabled) → on `SIGINT`/`SIGTERM` stops cron, closes HTTP server and Mongoose connection; exits non-zero on startup failure.
 - `app.js`: builds and exports the Express app without listening so Supertest can import it directly.
 - `app.set('trust proxy', 1)` when `NODE_ENV=production` (correct client IPs for rate limiting behind Vercel/Render proxies).
-- CORS: origin callback allows any origin in `CLIENT_ORIGIN` (comma-separated), plus requests without an `Origin` header (curl, same-origin, server-to-server). Methods `GET,POST,PUT,PATCH,DELETE,OPTIONS`; allowed headers `Content-Type, Authorization`; `Content-Disposition` exposed for CSV filename.
+- CORS: origin callback allows any origin in `CLIENT_ORIGIN` (comma-separated), plus requests without an `Origin` header (curl, same-origin, server-to-server). Methods `GET,POST,PUT,PATCH,DELETE,OPTIONS`; allowed headers `Content-Type, Authorization`; `Content-Disposition` exposed for CSV filename; credentials enabled so the browser carries the Gmail OAuth state cookie during the connect call.
 - `helmet()` with defaults (API returns JSON, so default CSP is harmless).
 
 ### 3.4 Renewal engine (cron + lazy refresh)
@@ -227,7 +226,7 @@ ensureFreshForUser(userId, { force = false } = {})
   - `crons` entry: `GET /api/v1/internal/cron/renewals` daily at `0 6 * * *` (UTC), authorized with `CRON_SECRET` (Vercel sends `Authorization: Bearer $CRON_SECRET` when the env var is configured). It is safe if the cron fires without `CRON_SECRET` set (endpoint returns 404) because lazy refresh remains the source of truth.
 - Root `api/index.js`: calls `connectDb(process.env.MONGODB_URI)` (cached) then delegates to the Express app from `server/src/app.js`. Express's `app` is itself a `(req, res)` handler, so `module.exports = async (req, res) => { await connectDb(); return app(req, res); }`. A DB connection failure returns a JSON `500 INTERNAL_ERROR` envelope.
 - Client build uses `VITE_API_URL=/api/v1` (relative, same origin → no CORS needed in this setup).
-- Vercel environment variables: `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CLIENT_ORIGIN=https://<project>.vercel.app`, `CRON_ENABLED=false`, optional `CRON_SECRET`, and optional Gmail variables (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY`).
+- Vercel environment variables: `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CLIENT_ORIGIN=https://<project>.vercel.app`, `CRON_ENABLED=false`, optional `CRON_SECRET`, and optional Gmail variables (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY`). `TOKEN_ENCRYPTION_KEY` is required when Gmail is enabled in production.
 - Serverless consequences: no assumption of long-lived cron (lazy refresh is the source of truth), in-memory rate-limit counters and renewal throttles are per warm instance (harmless because the engine is idempotent), and DB connections are cached per warm instance.
 - Function bundle: `api/index.js` requires `../server/src/app`, which pulls in server dependencies; Vercel traces the `require` graph plus the explicit `includeFiles` glob. `server/package.json` dependencies are installed by the custom `installCommand`. `server/src/tests/integration/vercelEntry.test.js` exercises the handler directly; a preview deployment remains the final check.
 
@@ -295,8 +294,8 @@ ensureFreshForUser(userId, { force = false } = {})
 | `SubscriptionForm` | Create/edit form with client validation, server field errors, pending state, and optional catalog preset prefill. |
 | `SubscriptionTable` | Responsive table (cards on mobile via CSS + `data-label`) with right-aligned numeric columns and edit/delete actions. |
 | `ServiceLogo` | Real brand logo from `public/logos` with a tinted monogram fallback. |
-| `ConnectorModal` | "Add {service}" dialog with source options: Gmail receipt scan (when connected), sample receipt, manual entry. |
-| `DiscoveryReview` | Shared review queue: editable fields, confidence, source badge, duplicate/currency hints, bulk add with per-row errors and success state. |
+| `ConnectorModal` | "Add {service}" dialog with source options: Gmail receipt scan when connected, Connect or Reconnect Gmail when configured but not ready, sample receipt, manual entry. |
+| `DiscoveryReview` | Shared review queue: editable fields, confidence, source badge, duplicate/currency hints, bulk add with per-row errors, inline validation notice, per-row retry and success state. |
 | `CsvImportPanel` / `CsvExportPanel` | CSV import with partial report and export download in the Connectors page. |
 
 ### 4.6 Client utilities
@@ -471,7 +470,7 @@ Index: unique `{ userId: 1, provider: 1 }`. Tokens are decrypted only for a scan
 | GET | `/connections` | yes | Gmail availability and connection status | 200 | 401 |
 | GET | `/connections/catalog` | yes | Recognised services (`key, name, vendor, category`) | 200 | 401 |
 | GET | `/connections/gmail/connect` | yes | Signed Google OAuth URL (503 when unconfigured) | 200 | 400, 401, 503 |
-| GET | `/connections/gmail/callback` | signed state | Exchange code, encrypt refresh token, redirect to `/connections?tab=connect&mailbox=gmail&status=...` | 302 | public route |
+| GET | `/connections/gmail/callback` | signed state + browser cookie | Exchange code, encrypt refresh token, redirect to `/connections?tab=connect&mailbox=gmail&status=...` | 302 | public route |
 | POST | `/connections/gmail/scan` | yes | Search Gmail (optionally `{ serviceKey }`) and return review candidates | 200 | 400, 401, 409, 502, 503 |
 | DELETE | `/connections/gmail` | yes | Best-effort revoke and delete stored connection | 200 | 400, 401 |
 | POST | `/discover/receipts` | yes | Extract a candidate from pasted text or an `.eml`/`.txt` upload | 200 | 400, 401, 413 |
@@ -683,11 +682,11 @@ Discovery sources produce the same candidate shape for the review UI:
 - **Receipt parser (`receipt.service.js` + `serviceCatalog.js`).** Matches 91 known services by sender domain, aliases and plan words; falls back to sender/subject inference for unknown merchants when subscription signals exist. Extracts labeled totals, billing cycles and explicit renewal dates (derived from the receipt date otherwise), ignoring one-off mail. Accepts pasted text and `.eml`/`.txt` uploads (mailparser, 1 MB limit).
 - **Statement detector (`statement.service.js`).** Auto-detects delimiter and header row, finds date/description/amount or debit/credit columns, normalizes bank narrations, requires recurring clusters with steady amounts (5% for two charges, 8% for three or more) and monthly, quarterly or yearly intervals, and rolls the next renewal forward. Parsed in memory only.
 - **Gmail connector (`mailbox.service.js` + `mailProviders.js`).**
-  1. `GET /connections/gmail/connect` signs a 10-minute HS256 state token `{ sub, purpose: 'mailbox_oauth', provider: 'gmail' }` and returns a Google authorization URL requesting `openid email https://www.googleapis.com/auth/gmail.readonly` with `access_type=offline` and `prompt=consent`.
-  2. Google redirects to `GET /connections/gmail/callback?code&state`. The callback verifies the state, exchanges the code at `oauth2.googleapis.com/token`, reads the mailbox address from the Gmail profile endpoint, encrypts the refresh token with AES-256-GCM and upserts `MailConnection`. The browser is redirected back to the app with `status=connected` or `status=error`.
-  3. `POST /connections/gmail/scan` refreshes the access token, lists messages matching a billing query over the last 18 months (or a service-targeted query for `serviceKey`), fetches message bodies in memory, decodes base64url parts and feeds them through the receipt parser. Raw bodies are never persisted. `invalid_grant` marks `needsReconnect` and returns `409 MAILBOX_RECONNECT_REQUIRED`.
+  1. `GET /connections/gmail/connect` signs a 10-minute HS256 state token `{ sub, purpose: 'mailbox_oauth', provider: 'gmail' }`, sets an HttpOnly, SameSite=Lax state cookie scoped to `/api/v1/connections` (cleared after callback), and returns a Google authorization URL requesting `openid email https://www.googleapis.com/auth/gmail.readonly` with `access_type=offline` and `prompt=consent`.
+  2. Google redirects to `GET /connections/gmail/callback?code&state`. The callback requires the state query value to match the browser state cookie in constant time before doing any token exchange, then verifies the signed state, exchanges the code at `oauth2.googleapis.com/token`, reads the mailbox address from the Gmail profile endpoint, encrypts the refresh token with AES-256-GCM and upserts `MailConnection`. The browser is redirected back to the app with `status=connected` or `status=error`.
+  3. `POST /connections/gmail/scan` refreshes the access token, lists messages matching a billing query over the last 18 months (or a service-targeted query for `serviceKey`), fetches message bodies in memory, decodes base64url parts and feeds them through the receipt parser. Raw bodies are never persisted. `invalid_grant` or another `ProviderAuthError` marks `needsReconnect` and returns `409 MAILBOX_RECONNECT_REQUIRED`; transient network, 5xx or 429 errors return an upstream error without forcing re-consent.
   4. `DELETE /connections/gmail` best-effort revokes the token at Google and deletes the record.
-- **Duplicates.** Before returning candidates, the service compares candidate names with the user's existing subscriptions and sets `duplicateOf`; the review UI leaves duplicates unselected by default.
+- **Duplicates.** Before returning candidates, the service compares candidate names with the user's existing subscriptions using loose, bidirectional prefix matching with a four-character minimum prefix guard, and sets `duplicateOf`; the review UI leaves duplicates unselected by default. The loose match is intentionally conservative because flagged rows remain editable and selectable.
 - **Gmail-only rollout.** Only Gmail is exposed in the UI today. The provider table is structured so Outlook and other mailbox connectors can be added later.
 - **Developer info stays out of the UI.** When Gmail credentials are absent, the Gmail source card is hidden and the app shows no environment variable names or setup instructions to end users.
 
@@ -817,7 +816,7 @@ Client: axios GET with responseType 'blob' → object URL → temporary <a downl
 - **Transport & headers:** `helmet()` defaults; CORS allowlist from `CLIENT_ORIGIN`; JSON body limit 100 kB; CSV upload limit 1 MB (memory storage, single file, field `file`).
 - **Input hardening:** Zod strict body schemas; regex special characters escaped in `q` (plus 80-char limit); Mongoose casting and schema validation; ObjectId format validated before querying.
 - **CSV hardening:** MIME allowlist (`text/csv`, `application/csv`, `application/vnd.ms-excel`, `text/plain`) plus `.csv` filename check; size and row limits; formula-injection escaping on export.
-- **Gmail OAuth hardening:** read-only scope only (`gmail.readonly`); signed short-lived state token; refresh tokens encrypted at rest with AES-256-GCM (`TOKEN_ENCRYPTION_KEY` or a key derived from `JWT_SECRET`); tokens excluded from queries by default (`select: false`) and never returned in responses; scan results are parsed in memory and email bodies are not stored; disconnect revokes and deletes the token.
+- **Gmail OAuth hardening:** read-only scope only (`gmail.readonly`); signed short-lived state token bound to the initiating browser with an HttpOnly, SameSite=Lax cookie matched in constant time before token exchange and cleared at callback; refresh tokens encrypted at rest with AES-256-GCM (`TOKEN_ENCRYPTION_KEY`, required in production when Gmail is enabled, or a key derived from `JWT_SECRET` in development and test); tokens excluded from queries by default (`select: false`) and never returned in responses; scan results are parsed in memory and email bodies are not stored; disconnect revokes and deletes the token.
 - **Discovery input hardening:** receipt uploads accept `.eml`/`.txt` only with a 1 MB limit; statement uploads accept `.csv` with a 1 MB limit and 5,000-row cap; pasted receipt text is capped at 20,000 characters; all candidate values are validated against subscription rules during review and again by the subscription API.
 - **Scheduler endpoint:** `/internal/cron/renewals` returns `404` when `CRON_SECRET` is unset; otherwise requires `Authorization: Bearer <CRON_SECRET>` (or `x-cron-secret`), compared with `crypto.timingSafeEqual`; wrong/missing secret → `401 UNAUTHORIZED`. It runs only the idempotent sweep and exposes no user data.
 - **Secrets:** only in `server/.env` (git-ignored) and the hosting provider's environment settings; `.env.example` holds placeholders. The client only knows the API URL. Developer configuration details are never rendered in the user interface.
@@ -886,7 +885,7 @@ Client: axios GET with responseType 'blob' → object URL → temporary <a downl
 
 ## 11. Testing strategy
 
-- **Server tests:** Jest + Supertest + mongodb-memory-server. 18 suites and 298 tests cover auth and security (rate limits, HS256-only JWT verification, pagination cap), subscriptions and user scoping, analytics, budgets, renewal rolling and notifications, CSV import/export round trips, receipt parsing, bank statement recurrence detection, Gmail OAuth with mocked Google endpoints, token encryption, the Vercel serverless handler and scheduler endpoint protection. Coverage target: at least 70% statements on services, middleware and utils, measured with `npm run test:coverage`.
+- **Server tests:** Jest + Supertest + mongodb-memory-server. 19 suites and 308 tests cover auth and security (rate limits, HS256-only JWT verification, pagination cap), subscriptions and user scoping, analytics, budgets, renewal rolling and notifications, CSV import/export round trips, receipt parsing, bank statement recurrence detection, Gmail OAuth with mocked Google endpoints (including browser-cookie binding, transient failures and dedicated token keys), environment validation, token encryption, the Vercel serverless handler and scheduler endpoint protection. Coverage target: at least 70% statements on services, middleware and utils, measured with `npm run test:coverage`.
 - **Client tests:** Vitest covers formatting, error normalisation, subscription and profile helpers, CSV helpers and discovery helpers (6 files, 66 tests).
 - **Browser QA and demo:** Playwright runs 78 checks against the running app and live database at desktop and mobile widths (360, 390 and 1440 px). Checks cover the full signup-to-tracking journey, receipt and statement discovery, duplicate handling, budgets, notifications, settings and currency, CSV import/export, data isolation, real logo rendering, responsive overflow, and the absence of developer-facing configuration text in the UI. The demo video and subtitle file in `docs/demo/` are generated from a Playwright recording.
 

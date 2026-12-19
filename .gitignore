@@ -34,3 +34,6 @@ Thumbs.db
 .cache/
 playwright-report/
 test-results/
+
+# Local-only submission checklist (kept out of the repository)
+docs/SUBMISSION_CHECKLIST.md

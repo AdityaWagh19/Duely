@@ -6,15 +6,11 @@ Duely is a subscription spend tracker built on the MERN stack. Small teams and f
 
 Built for the Frigga Cloud Software Developer Intern assessment.
 
-[Watch the 107 second demo](docs/demo/duely-demo.mp4) · [Captions](docs/demo/duely-demo.srt) · [Submission checklist](docs/SUBMISSION_CHECKLIST.md)
+## Demo
 
-<video controls src="docs/demo/duely-demo.mp4" poster="docs/demo/poster.png" width="100%">
-  <a href="docs/demo/duely-demo.mp4">Watch the Duely demo</a>
-</video>
+https://github.com/user-attachments/assets/c6c6d2f3-355b-4ca3-9765-df6c68ab3541
 
-[![Duely demo animated preview](docs/demo/duely-demo-preview.gif)](docs/demo/duely-demo.mp4)
-
-The animated preview plays inline on GitHub. Open the full 107 second demo with captions and music at [`docs/demo/duely-demo.mp4`](docs/demo/duely-demo.mp4). The HTML5 `<video>` element above plays it directly in local Markdown previews.
+The 107 second walkthrough covers signup, receipt and sample discovery, review, budgets, renewal alerts, dashboard and CSV export. Captions are burned in at the bottom centre and provided as a sidecar file at [`docs/demo/duely-demo.srt`](docs/demo/duely-demo.srt). The source recording is kept in [`docs/demo/duely-demo.mp4`](docs/demo/duely-demo.mp4).
 
 ## What it does
 
@@ -41,7 +37,7 @@ The animated preview plays inline on GitHub. Open the full 107 second demo with 
 | --- | --- |
 | ![Budgets](docs/screenshots/budgets.png) | ![Mobile dashboard](docs/screenshots/mobile-dashboard.png) |
 
-More screenshots live in [`docs/screenshots`](docs/screenshots): login, register, subscriptions, settings, notifications, statement scan, CSV import/export, connector modal, 404 and mobile views. The full walkthrough video is at [`docs/demo/duely-demo.mp4`](docs/demo/duely-demo.mp4) with burned-in captions and a sidecar subtitle file.
+More screenshots live in [`docs/screenshots`](docs/screenshots): login, register, subscriptions, settings, notifications, statement scan, CSV import/export, connector modal, 404 and mobile views. The full walkthrough demo is embedded at the top of this README.
 
 ## How discovery works
 
@@ -95,8 +91,7 @@ Duely/
 ├── docs/
 │   ├── DESIGN.md              # Technical design and UI design system
 │   ├── CODE0_USAGE.md         # Verified Code0 activity record
-│   ├── SUBMISSION_CHECKLIST.md
-│   ├── demo/                  # Demo video, subtitles, poster
+│   ├── demo/                  # Demo video and subtitles
 │   └── screenshots/           # Product screenshots
 ├── client/
 │   ├── public/                # Favicon, brand logos, CSV sample and import template
@@ -169,8 +164,8 @@ The login page also has a **Try the live demo** button that opens the demo works
 | `CRON_SCHEDULE` | No | UTC cron expression, defaults to `0 6 * * *` |
 | `CRON_ENABLED` | No | Defaults to `true` locally and `false` on Vercel |
 | `CRON_SECRET` | No | Enables `/api/v1/internal/cron/renewals` when set |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | No | Enable live Gmail sync |
-| `TOKEN_ENCRYPTION_KEY` | No | Encrypts Gmail refresh tokens; falls back to a key derived from `JWT_SECRET` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | No | Enable live Gmail sync; all three are required together |
+| `TOKEN_ENCRYPTION_KEY` | Production with Gmail | Encrypts Gmail refresh tokens. Must be at least 16 characters in production when Gmail is enabled; falls back to a key derived from `JWT_SECRET` in development and test |
 | `SEED_DEMO_EMAIL`, `SEED_DEMO_PASSWORD`, `SEED_DEMO_NAME` | No | Override seed script defaults |
 
 **Client (`client/.env`)**
@@ -181,25 +176,33 @@ The login page also has a **Try the live demo** button that opens the demo works
 
 ## Enable Gmail sync (optional)
 
-Gmail OAuth is implemented end to end in the backend and UI. It is inactive until a Google Cloud OAuth client is added to the environment, so the local demo does not expose a non-working button and shows no setup instructions to end users.
+Gmail OAuth is implemented end to end in the backend and UI. It stays inactive until a Google Cloud OAuth client is added to the environment, so the local demo never exposes a non-working button and shows no setup instructions to end users.
 
-1. In Google Cloud Console, create a project and enable the **Gmail API**.
-2. Configure the OAuth consent screen (External is fine for testing; add your Google account as a test user).
+1. In Google Cloud Console, create or select a project and enable the **Gmail API**.
+2. Configure the **OAuth consent screen**. External user type is fine for testing: add your Google account under **Test users** and include the `https://www.googleapis.com/auth/gmail.readonly` scope, alongside the basic `openid` and `email` scopes used for sign-in. While the app is in Testing mode, Google expires refresh tokens after 7 days. Publish the app or use an Internal Workspace app for long-lived connections.
 3. Create an **OAuth client ID** of type **Web application** and add authorized redirect URIs:
    - Local: `http://localhost:5000/api/v1/connections/gmail/callback`
    - Production: `https://<your-vercel-domain>/api/v1/connections/gmail/callback`
-4. Add these values to `server/.env` (or the Vercel project environment variables):
+4. Generate a dedicated token encryption key:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+5. Add these values to `server/.env` (or the Vercel project environment variables):
 
 ```bash
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
 GOOGLE_REDIRECT_URI=http://localhost:5000/api/v1/connections/gmail/callback
-TOKEN_ENCRYPTION_KEY=generate-a-long-random-string
+TOKEN_ENCRYPTION_KEY=...
 ```
 
-5. Restart the API. Under **Connectors → Sources**, a **Gmail inbox** card appears with a **Connect Gmail** button. After read-only consent, Duely scans billing messages from the last 18 months and puts extracted subscriptions into the review list. **Scan inbox** re-runs the search, and **Disconnect** revokes the token and deletes the stored connection.
+All three Google values must be present together, and `TOKEN_ENCRYPTION_KEY` must be at least 16 characters when Gmail is enabled in production. The API reports missing or partial configuration at startup instead of failing later during a connection attempt.
 
-The redirect flow uses a signed, 10-minute state token tied to the signed-in user. Access is limited to `gmail.readonly`; message bodies are processed in memory and never saved. Automated tests cover URL generation, state signing, token exchange, encrypted token storage, scanning, service-targeted queries, reconnect handling and disconnect.
+6. Restart the API. Under **Connectors**, in **Sources**, a **Gmail inbox** card appears with a **Connect Gmail** button. After read-only consent, Duely scans billing messages from the last 18 months and puts extracted subscriptions into the review list. **Scan inbox** re-runs the search, and **Disconnect** revokes the token and deletes the stored connection.
+
+The redirect flow uses a signed, 10-minute state token tied to the signed-in user and bound to the initiating browser by an HttpOnly, SameSite=Lax cookie that is checked in constant time and cleared after the callback. This prevents another site from starting a connection for the wrong account. Access is limited to `gmail.readonly`; the refresh token is encrypted with AES-256-GCM, and message bodies are processed in memory and never saved. Automated tests cover URL generation, state signing, browser-cookie binding, token exchange, encrypted token storage with fallback and dedicated keys, scanning, service-targeted queries, transient upstream failures, reconnect handling and disconnect.
 
 ## API overview
 
@@ -229,7 +232,7 @@ Base URL: `/api/v1`. All authenticated responses use `{ success: true, data, met
 ## Testing and verification
 
 ```bash
-# Server: 298 tests across 18 suites
+# Server: 308 tests across 19 suites
 cd server
 npm test
 npm run test:coverage
@@ -252,7 +255,7 @@ Known limitations are documented below and in the app's error and validation beh
 The repository is ready for a single Vercel project with a static React SPA and a serverless Express API.
 
 1. Import the repository into Vercel. `vercel.json` sets the install and build commands, outputs `client/dist`, rewrites `/api/*` to `api/index.js`, falls back to `index.html` for SPA routes, and adds the daily cron entry.
-2. Add environment variables in Vercel: `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CLIENT_ORIGIN=https://<project>.vercel.app`, `CRON_ENABLED=false`, optional `CRON_SECRET`, and optional Gmail variables with the production redirect URI.
+2. Add environment variables in Vercel: `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CLIENT_ORIGIN=https://<project>.vercel.app`, `CRON_ENABLED=false`, optional `CRON_SECRET`, and optional Gmail variables with the production redirect URI. When Gmail is enabled in production, also set `TOKEN_ENCRYPTION_KEY`.
 3. Set `VITE_API_URL=/api/v1` for the client build (or in the project environment).
 4. Configure MongoDB Atlas network access for Vercel and run `npm run seed` locally against Atlas if you want the demo account populated.
 
@@ -266,7 +269,8 @@ On serverless, lazy renewal refresh remains the primary mechanism; the optional 
 - JWT is stored in browser `localStorage`.
 - Alert and renewal date boundaries use UTC.
 - On serverless, rate-limit counters and lazy-refresh throttles are per warm instance. This is acceptable for the MVP because the renewal engine is idempotent.
-- Gmail sync requires your own Google Cloud OAuth credentials; Outlook and other mailbox providers are future additions.
+- Gmail sync requires your own Google Cloud OAuth credentials; Outlook and other mailbox providers are future additions. The local demo runs without Google credentials, so live Gmail consent was not exercised there; the flow is covered by automated tests with mocked Google endpoints.
+- Receipt uploads accept `.eml` and `.txt` files or pasted text; PDF invoices and image receipts are not parsed yet.
 - No password reset or email verification yet.
 - Monthly spend is computed on read; no caching layer.
 - CSV export prefixes text cells that start with formula characters with an apostrophe.
@@ -278,7 +282,14 @@ Code0 (the `frigga.code0` VS Code extension) was used at defined checkpoints, wi
 
 - **C1: Auth flow walkthrough and backend security review.** Code0 explained how protected subscription routes authenticate, authorize and scope requests per user, and reported three real findings: missing rate limiting on subscription routes, unrestricted JWT algorithm verification, and deep pagination. All three were verified and fixed with regression tests (per-user API limiter, HS256-only verification, page cap of 1000).
 - **C2: Analytics pipeline review.** Code0 reviewed the MongoDB aggregation pipelines for summary and category spend and the upcoming-renewal window, and produced a mixed-cycle fixture. The developer independently hand-calculated the expected values and added regression tests for the fixture, inactive accounts, string versus ObjectId user ids and maximum costs.
-- **C3 to C5: Combined final review.** The final component, testing and refactoring review is consolidated into one additional recorded Code0 session covering the dashboard components, discovery flow, tests and accessibility. Its genuine output, independent verification and outcome are appended to `docs/CODE0_USAGE.md` and summarized here once completed.
+- **C3 to C5: Combined component, testing and final review.** In one additional Code0 session, Code0 performed a read-only advisory review of the dashboard components, connectors flow, discovery review, receipt and statement parsers, Gmail OAuth service, tests and service boundaries. It reported four moderate findings and three minor findings in its summary, plus additional test and documentation suggestions, and confirmed JWT algorithm pinning, rate limiting, pagination caps, renewal idempotency and signed OAuth state as sound. Every finding was verified independently:
+  - Confirmed and fixed: receipt amount scoring for "Total incl. tax" lines, the small progress-bar visual and `aria-valuenow` rounding mismatch, silent failure when refreshing tracked services, missing retry feedback in the review queue, and a missing direct connect action in the add-service dialog.
+  - Hardened after independent OAuth review: Gmail connect state is now bound to the initiating browser with an HttpOnly cookie, closing an account-linking CSRF gap; production Gmail configuration now requires a dedicated `TOKEN_ENCRYPTION_KEY`.
+  - Added regression coverage for receipt totals, multi-year renewal rollover, statement merchant fallbacks, newest-cluster selection, OAuth callback cookie binding, transient token-endpoint failures, dedicated token keys, environment validation, duplicate matching edge cases, the 12-character receipt input boundary and client payload defaults.
+  - Declined with rationale: forcing Gmail reconnect on transient network failures (only expired authorization or decryption failures should require re-consent) and tightening duplicate matching with vendor or category (the loose match stays conservative because flagged rows are left unselected for manual review).
+  - Confirmed non-issues: the chart share guard and empty state already existed, decorative service logos sit beside visible names, and review toggles were already disabled during submission.
+
+The verified record, including findings accepted and declined, is in [`docs/CODE0_USAGE.md`](docs/CODE0_USAGE.md).
 
 The split of work is disclosed plainly: automated coding assistance handled scaffolding and routine implementation, while Code0 was used for the review activities above and every Code0 suggestion was validated before adoption.
 
