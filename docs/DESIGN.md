@@ -1,7 +1,7 @@
 # Duely - Technical Design & UI Design System
 
 > Technical design reference for Duely (architecture, database, API, data flows, security, error handling, technical decisions) **and** the source of truth for the app's visual language and UI behaviour.
-> Product overview, setup, demo, testing summary and limitations live in [`../README.md`](../README.md).
+> Product overview, setup, demo and testing summary live in [`../README.md`](../README.md).
 
 ---
 
@@ -53,12 +53,12 @@ Duely is a **modular monolith**: one React SPA talking to one Express API backed
 
 ```
 Duely/
-├── README.md                  # product overview, setup, demo, tests, limitations
+├── README.md                  # product overview, demo, setup and tests
+├── CODE0_USAGE.md             # verified Code0 activity record
 ├── vercel.json                # Vercel build, API rewrite, SPA fallback, daily cron
 ├── api/index.js               # Vercel serverless entry (cached DB connect + Express app)
 ├── docs/
 │   ├── DESIGN.md              # this document
-│   ├── CODE0_USAGE.md         # verified Code0 activity record
 │   ├── demo/                  # demo video and subtitles
 │   └── screenshots/           # README screenshots
 ├── server/

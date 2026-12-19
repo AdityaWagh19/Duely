@@ -33,24 +33,19 @@ The 107 second walkthrough covers signup, receipt and sample discovery, review, 
 | --- | --- |
 | ![Connectors](docs/screenshots/connections.png) | ![Discovery review](docs/screenshots/connections-review.png) |
 
-| Budgets | Mobile dashboard |
+| Budgets | Subscriptions |
 | --- | --- |
-| ![Budgets](docs/screenshots/budgets.png) | ![Mobile dashboard](docs/screenshots/mobile-dashboard.png) |
+| ![Budgets](docs/screenshots/budgets.png) | ![Subscriptions](docs/screenshots/subscriptions.png) |
 
-More screenshots live in [`docs/screenshots`](docs/screenshots): login, register, subscriptions, settings, notifications, statement scan, CSV import/export, connector modal, 404 and mobile views. The full walkthrough demo is embedded at the top of this README.
+More screenshots live in [`docs/screenshots`](docs/screenshots).
 
 ## How discovery works
 
 Duely never asks for the password of a tool you track, and it does not connect to your bank. It only reads billing records you choose to provide.
 
-1. **Pick a source.**
-   - **Gmail inbox (optional, read-only OAuth):** Duely searches billing terms such as receipt, invoice, renewal, subscription and billing from the last 18 months, then parses matching messages. Only extracted subscription details are kept; message bodies are never stored. Refresh tokens are encrypted at rest with AES-256-GCM.
-   - **Receipt email:** upload an exported `.eml` file or paste the email text. The parser matches 90+ known services (or infers a merchant from the sender/subject), reads the amount, billing cycle and renewal date, and ignores one-off marketing mail.
-   - **Bank statement CSV:** upload transactions with date, description and amount (or debit/credit) columns. Duely groups repeating amounts with regular monthly, quarterly or yearly intervals, skips irregular bills such as groceries and utilities, and rolls the next renewal forward to an upcoming date.
-2. **Duely extracts the details.** The service name, plan, amount, billing cycle, suggested category and next renewal date are prepared as a candidate subscription. Source files and pasted text are parsed in memory and never stored.
-3. **You review and approve.** Candidates appear in a shared review list. Edit values inline, see duplicates left unselected automatically, and add only what you approve.
-
-**Why Gmail did not find subscriptions automatically in the local demo:** live inbox scanning is an OAuth integration that needs Google Cloud credentials. Without them, the Gmail source card is not shown and the app works through receipt upload, bank statement scanning, the popular tools sample/manual flow and CSV import. See [Enable Gmail sync](#enable-gmail-sync-optional) to activate it. Outlook and other providers are future additions.
+1. **Pick a source:** Gmail inbox with read-only OAuth, a receipt email (`.eml`, `.txt` or pasted text), or a bank statement CSV.
+2. **Duely extracts the details:** service name, plan, amount, billing cycle, suggested category and next renewal date. Files and pasted text are processed in memory and never stored.
+3. **You review and approve:** candidates appear in a shared review list where every field can be edited, duplicates are left unselected automatically, and only approved subscriptions are saved.
 
 ## Tech stack
 
@@ -80,28 +75,6 @@ flowchart LR
 - **Security:** per-user data scoping on every query, strict Zod schemas, auth and authenticated API rate limits, generic error envelopes, encrypted OAuth tokens, and no secrets in the repository.
 
 Detailed design reference: [`docs/DESIGN.md`](docs/DESIGN.md).
-
-## Project structure
-
-```text
-Duely/
-├── README.md
-├── vercel.json                # Vercel build, API rewrite, SPA fallback, daily cron
-├── api/index.js               # Vercel serverless entry (cached DB connect + Express app)
-├── docs/
-│   ├── DESIGN.md              # Technical design and UI design system
-│   ├── CODE0_USAGE.md         # Verified Code0 activity record
-│   ├── demo/                  # Demo video and subtitles
-│   └── screenshots/           # Product screenshots
-├── client/
-│   ├── public/                # Favicon, brand logos, CSV sample and import template
-│   └── src/                   # React app, styles, API modules, tests
-└── server/
-    ├── .env.example
-    └── src/                   # Express app, routes, services, models, tests, seed script
-```
-
-Only application code, tests, setup files and user-facing documentation live in the repository.
 
 ## Getting started
 
@@ -161,12 +134,8 @@ The login page also has a **Try the live demo** button that opens the demo works
 | `JWT_SECRET` | Yes | At least 16 characters in production |
 | `JWT_EXPIRES_IN` | No | Defaults to `7d` |
 | `CLIENT_ORIGIN` | No | Comma-separated allowed origins; defaults to `http://localhost:5173` |
-| `CRON_SCHEDULE` | No | UTC cron expression, defaults to `0 6 * * *` |
-| `CRON_ENABLED` | No | Defaults to `true` locally and `false` on Vercel |
-| `CRON_SECRET` | No | Enables `/api/v1/internal/cron/renewals` when set |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | No | Enable live Gmail sync; all three are required together |
-| `TOKEN_ENCRYPTION_KEY` | Production with Gmail | Encrypts Gmail refresh tokens. Must be at least 16 characters in production when Gmail is enabled; falls back to a key derived from `JWT_SECRET` in development and test |
-| `SEED_DEMO_EMAIL`, `SEED_DEMO_PASSWORD`, `SEED_DEMO_NAME` | No | Override seed script defaults |
+| `TOKEN_ENCRYPTION_KEY` | Production with Gmail | Encrypts Gmail refresh tokens. Must be at least 16 characters in production when Gmail is enabled |
 
 **Client (`client/.env`)**
 
@@ -174,62 +143,7 @@ The login page also has a **Try the live demo** button that opens the demo works
 | --- | --- |
 | `VITE_API_URL` | `http://localhost:5000/api/v1` locally, `/api/v1` on Vercel |
 
-## Enable Gmail sync (optional)
-
-Gmail OAuth is implemented end to end in the backend and UI. It stays inactive until a Google Cloud OAuth client is added to the environment, so the local demo never exposes a non-working button and shows no setup instructions to end users.
-
-1. In Google Cloud Console, create or select a project and enable the **Gmail API**.
-2. Configure the **OAuth consent screen**. External user type is fine for testing: add your Google account under **Test users** and include the `https://www.googleapis.com/auth/gmail.readonly` scope, alongside the basic `openid` and `email` scopes used for sign-in. While the app is in Testing mode, Google expires refresh tokens after 7 days. Publish the app or use an Internal Workspace app for long-lived connections.
-3. Create an **OAuth client ID** of type **Web application** and add authorized redirect URIs:
-   - Local: `http://localhost:5000/api/v1/connections/gmail/callback`
-   - Production: `https://<your-vercel-domain>/api/v1/connections/gmail/callback`
-4. Generate a dedicated token encryption key:
-
-```bash
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
-
-5. Add these values to `server/.env` (or the Vercel project environment variables):
-
-```bash
-GOOGLE_CLIENT_ID=...
-GOOGLE_CLIENT_SECRET=...
-GOOGLE_REDIRECT_URI=http://localhost:5000/api/v1/connections/gmail/callback
-TOKEN_ENCRYPTION_KEY=...
-```
-
-All three Google values must be present together, and `TOKEN_ENCRYPTION_KEY` must be at least 16 characters when Gmail is enabled in production. The API reports missing or partial configuration at startup instead of failing later during a connection attempt.
-
-6. Restart the API. Under **Connectors**, in **Sources**, a **Gmail inbox** card appears with a **Connect Gmail** button. After read-only consent, Duely scans billing messages from the last 18 months and puts extracted subscriptions into the review list. **Scan inbox** re-runs the search, and **Disconnect** revokes the token and deletes the stored connection.
-
-The redirect flow uses a signed, 10-minute state token tied to the signed-in user and bound to the initiating browser by an HttpOnly, SameSite=Lax cookie that is checked in constant time and cleared after the callback. This prevents another site from starting a connection for the wrong account. Access is limited to `gmail.readonly`; the refresh token is encrypted with AES-256-GCM, and message bodies are processed in memory and never saved. Automated tests cover URL generation, state signing, browser-cookie binding, token exchange, encrypted token storage with fallback and dedicated keys, scanning, service-targeted queries, transient upstream failures, reconnect handling and disconnect.
-
-## API overview
-
-Base URL: `/api/v1`. All authenticated responses use `{ success: true, data, meta? }` or `{ success: false, error: { code, message, details? } }`.
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/health` | Liveness check |
-| `POST` | `/auth/register`, `/auth/login` | Create account and session / sign in |
-| `GET`, `PATCH` | `/auth/me` | Current user profile, display currency and alert window |
-| `GET`, `POST` | `/subscriptions` | List with search, filters, sort, pagination / create |
-| `GET`, `PATCH`, `DELETE` | `/subscriptions/:id` | Read, update or remove one subscription |
-| `GET` | `/analytics/summary`, `/analytics/by-category`, `/analytics/upcoming` | Dashboard aggregates and renewal window |
-| `GET` | `/budgets` | Budgets with live status |
-| `PUT`, `DELETE` | `/budgets/:category` | Upsert or remove a category budget |
-| `GET` | `/notifications` | Latest notifications and unread count |
-| `PATCH`, `POST` | `/notifications/:id/read`, `/notifications/read-all` | Mark one or all read |
-| `POST`, `GET` | `/import/csv`, `/export/csv` | CSV import with partial report / export download |
-| `GET` | `/connections` | Gmail connection status and availability |
-| `GET` | `/connections/catalog` | Recognised services |
-| `GET` | `/connections/gmail/connect` | Start Google OAuth |
-| `GET` | `/connections/gmail/callback` | OAuth callback |
-| `POST`, `DELETE` | `/connections/gmail/scan`, `/connections/gmail` | Scan receipts / disconnect |
-| `POST` | `/discover/receipts`, `/discover/statement` | Extract candidates from a receipt or statement |
-| `GET`, `POST` | `/internal/cron/renewals` | Secret-protected renewal sweep |
-
-## Testing and verification
+## Testing
 
 ```bash
 # Server: 308 tests across 19 suites
@@ -243,59 +157,20 @@ npm test
 npm run build
 ```
 
-- **Server tests** cover auth and security, subscription CRUD and scoping, analytics, budgets, renewal rolling and notifications, CSV import/export, Gmail OAuth with mocked Google APIs, receipt parsing, bank statement recurrence detection and the Vercel handler. Coverage is above the 70% target for services, middleware and utils (see `npm run test:coverage` for the current table).
+- **Server tests** cover auth and security, subscription CRUD and scoping, analytics, budgets, renewal rolling and notifications, CSV import/export, Gmail OAuth with mocked Google APIs, receipt parsing, bank statement recurrence detection and the Vercel handler. Coverage is above the 70% target for services, middleware and utils.
 - **Client tests** cover formatting, error normalisation, subscription/profile helpers, CSV helpers and discovery helpers.
-- **Browser QA** ran 78 Playwright checks against the running app and database: route guards, login and registration validation, seeded dashboard values, notifications, subscription CRUD and filters, budgets, CSV partial import and export, settings and currency switching, the full signup to tracking discovery flow including duplicate handling, API-level isolation, homepage previews and responsive layouts at 390 px and 360 px with no horizontal overflow or unexpected console errors.
-- **Demo recording** is generated by Playwright from a fresh signup through discovery, budgets, alerts, dashboard and CSV export, with burned-in captions at the bottom centre, a sidecar `.srt`, visible cursor, and a royalty-free music bed.
-
-Known limitations are documented below and in the app's error and validation behaviour.
-
-## Deploy to Vercel
-
-The repository is ready for a single Vercel project with a static React SPA and a serverless Express API.
-
-1. Import the repository into Vercel. `vercel.json` sets the install and build commands, outputs `client/dist`, rewrites `/api/*` to `api/index.js`, falls back to `index.html` for SPA routes, and adds the daily cron entry.
-2. Add environment variables in Vercel: `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CLIENT_ORIGIN=https://<project>.vercel.app`, `CRON_ENABLED=false`, optional `CRON_SECRET`, and optional Gmail variables with the production redirect URI. When Gmail is enabled in production, also set `TOKEN_ENCRYPTION_KEY`.
-3. Set `VITE_API_URL=/api/v1` for the client build (or in the project environment).
-4. Configure MongoDB Atlas network access for Vercel and run `npm run seed` locally against Atlas if you want the demo account populated.
-
-On serverless, lazy renewal refresh remains the primary mechanism; the optional cron endpoint runs the same idempotent sweep when `CRON_SECRET` is configured.
-
-## Known limitations
-
-- One display currency per account (INR, USD, EUR); amounts are not converted.
-- In-app notifications only; no email or push delivery.
-- Single-user accounts; no team workspaces, roles or sharing.
-- JWT is stored in browser `localStorage`.
-- Alert and renewal date boundaries use UTC.
-- On serverless, rate-limit counters and lazy-refresh throttles are per warm instance. This is acceptable for the MVP because the renewal engine is idempotent.
-- Gmail sync requires your own Google Cloud OAuth credentials; Outlook and other mailbox providers are future additions. The local demo runs without Google credentials, so live Gmail consent was not exercised there; the flow is covered by automated tests with mocked Google endpoints.
-- Receipt uploads accept `.eml` and `.txt` files or pasted text; PDF invoices and image receipts are not parsed yet.
-- No password reset or email verification yet.
-- Monthly spend is computed on read; no caching layer.
-- CSV export prefixes text cells that start with formula characters with an apostrophe.
-- Sample receipts in the sample flow are clearly labelled and synthetic.
+- **Browser QA** passed 78 Playwright checks across desktop and mobile layouts, including the full signup to tracking discovery flow, duplicate handling, budgets, notifications, CSV tools and developer-copy absence checks.
 
 ## AI development experience and Code0
 
-Code0 (the `frigga.code0` VS Code extension) was used at defined checkpoints, with every suggestion independently inspected, tested and corrected by the developer. The verified record lives in [`docs/CODE0_USAGE.md`](docs/CODE0_USAGE.md).
+Code0 (the `frigga.code0` VS Code extension) was used at three defined checkpoints. Every suggestion was independently inspected and tested before adoption.
 
-- **C1: Auth flow walkthrough and backend security review.** Code0 explained how protected subscription routes authenticate, authorize and scope requests per user, and reported three real findings: missing rate limiting on subscription routes, unrestricted JWT algorithm verification, and deep pagination. All three were verified and fixed with regression tests (per-user API limiter, HS256-only verification, page cap of 1000).
-- **C2: Analytics pipeline review.** Code0 reviewed the MongoDB aggregation pipelines for summary and category spend and the upcoming-renewal window, and produced a mixed-cycle fixture. The developer independently hand-calculated the expected values and added regression tests for the fixture, inactive accounts, string versus ObjectId user ids and maximum costs.
-- **C3 to C5: Combined component, testing and final review.** In one additional Code0 session, Code0 performed a read-only advisory review of the dashboard components, connectors flow, discovery review, receipt and statement parsers, Gmail OAuth service, tests and service boundaries. It reported four moderate findings and three minor findings in its summary, plus additional test and documentation suggestions, and confirmed JWT algorithm pinning, rate limiting, pagination caps, renewal idempotency and signed OAuth state as sound. Every finding was verified independently:
-  - Confirmed and fixed: receipt amount scoring for "Total incl. tax" lines, the small progress-bar visual and `aria-valuenow` rounding mismatch, silent failure when refreshing tracked services, missing retry feedback in the review queue, and a missing direct connect action in the add-service dialog.
-  - Hardened after independent OAuth review: Gmail connect state is now bound to the initiating browser with an HttpOnly cookie, closing an account-linking CSRF gap; production Gmail configuration now requires a dedicated `TOKEN_ENCRYPTION_KEY`.
-  - Added regression coverage for receipt totals, multi-year renewal rollover, statement merchant fallbacks, newest-cluster selection, OAuth callback cookie binding, transient token-endpoint failures, dedicated token keys, environment validation, duplicate matching edge cases, the 12-character receipt input boundary and client payload defaults.
-  - Declined with rationale: forcing Gmail reconnect on transient network failures (only expired authorization or decryption failures should require re-consent) and tightening duplicate matching with vendor or category (the loose match stays conservative because flagged rows are left unselected for manual review).
-  - Confirmed non-issues: the chart share guard and empty state already existed, decorative service logos sit beside visible names, and review toggles were already disabled during submission.
+| Checkpoint | Focus | What Code0 did and found | Verified outcome |
+| --- | --- | --- | --- |
+| **C1** | Auth flow and backend security review | Explained how protected subscription routes authenticate and scope data per user. Reported 3 real issues: missing rate limiting on subscription routes, unrestricted JWT algorithms, and deep pagination. | All 3 findings reproduced and fixed with regression tests: per-user API limiter (300 requests per 15 minutes), HS256-only JWT verification, and pagination capped at page 1000. |
+| **C2** | Analytics pipeline and renewal window review | Reviewed the MongoDB aggregation pipelines for summary and category spend, the upcoming-renewal window, and edge cases; produced a five-subscription mixed-cycle fixture. Found no defects. | Fixture hand-calculated (`2449.99` monthly, `29399.88` yearly) and matched against API output. Regression tests added for inactive accounts, string versus ObjectId user ids, maximum costs and boundary cases. |
+| **C3 to C5** | Combined component, testing and final refactoring review | Reviewed dashboard components, connectors flow, receipt and statement parsers, Gmail OAuth service, tests and architecture. Reported 4 moderate and 3 minor findings plus additional test suggestions; confirmed JWT pinning, rate limiting, pagination cap, renewal idempotency and signed OAuth state as sound. | Verified every finding. Fixed receipt total scoring, progress-bar visual/accessible width mismatch, review validation notice and per-row retry, connector Gmail connect action, and tracked-service refresh warning. Independently closed a Gmail OAuth state account-linking CSRF gap with an HttpOnly browser cookie, required a dedicated production `TOKEN_ENCRYPTION_KEY`, added 10 regression tests, and declined unsafe suggestions with rationale. |
 
-The verified record, including findings accepted and declined, is in [`docs/CODE0_USAGE.md`](docs/CODE0_USAGE.md).
+Full prompts, findings, verification tables and accepted or declined suggestions are recorded in [`CODE0_USAGE.md`](CODE0_USAGE.md).
 
-The split of work is disclosed plainly: automated coding assistance handled scaffolding and routine implementation, while Code0 was used for the review activities above and every Code0 suggestion was validated before adoption.
-
-## Credits and attribution
-
-- Brand logos in `client/public/logos` are the property of their respective owners and are used for service identification. Vector marks were sourced from [gilbarbara/logos](https://github.com/gilbarbara/logos) and [Simple Icons](https://simpleicons.org/).
-- Demo music: "Getting it Done" by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under Creative Commons Attribution 4.0.
-- Typeface: Plus Jakarta Sans (SIL Open Font License) via Fontsource.
-- Font and visual inspiration for the marketing page: the Dock website redesign reference shared for this project.
+Automated coding assistance handled scaffolding and routine implementation; Code0 was used for the review activities above and every Code0 suggestion was validated before adoption.
