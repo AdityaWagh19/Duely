@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Subscription = require('../../models/Subscription');
 const Notification = require('../../models/Notification');
+const analyticsService = require('../../services/analytics.service');
 const { parseDateOnly, startOfUTCDay } = require('../../utils/dates');
 const { connectTestDb, clearTestDb, disconnectTestDb } = require('../helpers/testDb');
 const {
@@ -241,5 +242,118 @@ describe('analytics endpoints', () => {
     const subscription = await Subscription.findOne({ userId: user.id }).lean();
     expect(subscription.nextRenewalDate.getTime()).toBe(parseDateOnly(dueTomorrow).getTime());
     expect(startOfUTCDay().getTime()).toBeLessThanOrEqual(subscription.nextRenewalDate.getTime());
+  });
+
+  it('matches the hand-computed five-subscription fixture across cycles, decimals and ties', async () => {
+    const { token } = await registerUser();
+    const fixture = [
+      { name: 'Cloud Monthly', category: 'Cloud', cost: 1200, billingCycle: 'monthly', nextRenewalDate: '2026-01-15' },
+      { name: 'Design Quarterly', category: 'Design', cost: 300, billingCycle: 'quarterly', nextRenewalDate: '2026-04-15' },
+      { name: 'Analytics Yearly', category: 'Analytics', cost: 1200, billingCycle: 'yearly', nextRenewalDate: '2027-01-15' },
+      { name: 'Dev Monthly', category: 'Dev Tools', cost: 999.99, billingCycle: 'monthly', nextRenewalDate: '2026-02-15' },
+      { name: 'Chat Yearly', category: 'Communication', cost: 600, billingCycle: 'yearly', nextRenewalDate: '2026-03-15' },
+    ];
+
+    for (const item of fixture) {
+      const { response } = await createSubscription(token, item);
+      expect(response.status).toBe(201);
+    }
+
+    // 1200 + 300/3 + 1200/12 + 999.99 + 600/12 = 2449.99; * 12 = 29399.88.
+    const summary = await request(app).get(`${API}/analytics/summary`).set(authHeader(token));
+    expect(summary.status).toBe(200);
+    expect(summary.body.data).toEqual({
+      monthlyTotal: 2449.99,
+      yearlyProjection: 29399.88,
+      activeCount: 5,
+    });
+
+    // Design and Analytics tie at 100; canonical category order puts Design first.
+    const byCategory = await request(app)
+      .get(`${API}/analytics/by-category`)
+      .set(authHeader(token));
+    expect(byCategory.status).toBe(200);
+    expect(byCategory.body.data).toEqual([
+      { category: 'Cloud', monthlySpend: 1200, count: 1 },
+      { category: 'Dev Tools', monthlySpend: 999.99, count: 1 },
+      { category: 'Design', monthlySpend: 100, count: 1 },
+      { category: 'Analytics', monthlySpend: 100, count: 1 },
+      { category: 'Communication', monthlySpend: 50, count: 1 },
+    ]);
+  });
+
+  it('returns zero totals and empty arrays when only paused or cancelled subscriptions exist', async () => {
+    const { token } = await registerUser();
+    await createSubscription(token, {
+      name: 'Paused Tool',
+      category: 'Cloud',
+      cost: 500,
+      status: 'paused',
+    });
+    await createSubscription(token, {
+      name: 'Cancelled Tool',
+      category: 'Design',
+      cost: 12000,
+      billingCycle: 'yearly',
+      status: 'cancelled',
+    });
+
+    const summary = await request(app).get(`${API}/analytics/summary`).set(authHeader(token));
+    expect(summary.body.data).toEqual({ monthlyTotal: 0, yearlyProjection: 0, activeCount: 0 });
+
+    const byCategory = await request(app)
+      .get(`${API}/analytics/by-category`)
+      .set(authHeader(token));
+    expect(byCategory.body.data).toEqual([]);
+
+    const upcoming = await request(app).get(`${API}/analytics/upcoming`).set(authHeader(token));
+    expect(upcoming.body.data).toEqual([]);
+  });
+
+  it('handles the maximum allowed costs and string/ObjectId user ids in the pipelines', async () => {
+    const { token, user } = await registerUser();
+    await createSubscription(token, {
+      name: 'Max Monthly',
+      category: 'Cloud',
+      cost: 1_000_000_000,
+      billingCycle: 'monthly',
+      nextRenewalDate: futureDate(10),
+    });
+    await createSubscription(token, {
+      name: 'Max Yearly',
+      category: 'Design',
+      cost: 1_000_000_000,
+      billingCycle: 'yearly',
+      nextRenewalDate: futureDate(20),
+    });
+
+    const expectedSummary = {
+      monthlyTotal: 1_083_333_333.33,
+      yearlyProjection: 13_000_000_000,
+      activeCount: 2,
+    };
+    const viaApi = await request(app).get(`${API}/analytics/summary`).set(authHeader(token));
+    expect(viaApi.body.data).toEqual(expectedSummary);
+
+    // The service casts a string userId to ObjectId; both forms behave identically.
+    const asString = await analyticsService.getSummary(user.id);
+    const asObjectId = await analyticsService.getSummary(new mongoose.Types.ObjectId(user.id));
+    expect(asString).toEqual(expectedSummary);
+    expect(asObjectId).toEqual(expectedSummary);
+
+    const categoriesAsString = await analyticsService.getByCategory(user.id);
+    expect(categoriesAsString).toEqual([
+      { category: 'Cloud', monthlySpend: 1_000_000_000, count: 1 },
+      { category: 'Design', monthlySpend: 83_333_333.33, count: 1 },
+    ]);
+
+    // A valid ObjectId for a different (nonexistent) user returns empty results.
+    const other = new mongoose.Types.ObjectId();
+    expect(await analyticsService.getSummary(String(other))).toEqual({
+      monthlyTotal: 0,
+      yearlyProjection: 0,
+      activeCount: 0,
+    });
+    expect(await analyticsService.getByCategory(String(other))).toEqual([]);
   });
 });
