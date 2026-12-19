@@ -311,6 +311,7 @@ describe('GET /subscriptions', () => {
     'limit=101',
     'limit=0',
     'page=0',
+    'page=1001',
     'page=abc',
     'limit=1.5',
     'sort=monthlyCost',

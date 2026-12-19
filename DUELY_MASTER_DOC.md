@@ -129,7 +129,7 @@ The visual language of these pages is defined in [`DESIGN.md`](./DESIGN.md) (UI 
 - **Create:** required `name`, `category`, `cost`, `billingCycle`, `nextRenewalDate`; optional `vendor`, `seats` (default 1), `status` (default `active`), `autoRenew` (default `true`), `owner`, `notes`.
 - **Update:** partial update of any editable field (at least one field required). Updating transaction-relevant fields keeps notifications consistent (see section 5.5).
 - **Delete:** removes the subscription and its notifications; returns `204`.
-- **List:** query parameters `page` (default 1), `limit` (default 10, max 100), `q` (case-insensitive search across name, vendor, owner), `category`, `status`, `sort` (`nextRenewalDate` default, `-nextRenewalDate`, `name`, `-name`, `cost`, `-cost`, `createdAt`, `-createdAt`). Returns `data` array and pagination meta.
+- **List:** query parameters `page` (default 1, max 1000), `limit` (default 10, max 100), `q` (case-insensitive search across name, vendor, owner), `category`, `status`, `sort` (`nextRenewalDate` default, `-nextRenewalDate`, `name`, `-name`, `cost`, `-cost`, `createdAt`, `-createdAt`). Returns `data` array and pagination meta.
 - **Get one:** returns the subscription or `404`. A malformed id returns `400`.
 - Another user's subscription id behaves exactly like a missing one (`404`).
 - Cost is the **total cost per billing cycle**, not per seat.
@@ -317,8 +317,8 @@ Four MongoDB collections, all with `timestamps: true`. Every document except `Us
 
 - Passwords hashed with bcrypt (cost 10); `passwordHash` excluded from queries by default; never serialized.
 - Identical error message for unknown email and wrong password at login.
-- JWT signed with a secret from environment variables; default expiry 7 days; no secrets committed.
-- `helmet`, CORS restricted to configured client origin(s), `express-rate-limit` on `/auth/*` (20 requests / 15 min / IP), JSON body limit 100 kB, upload limit 1 MB.
+- JWT signed with HS256 using a secret from environment variables; verification restricted to HS256; default expiry 7 days; no secrets committed.
+- `helmet`, CORS restricted to configured client origin(s), `express-rate-limit` on `/auth/register` and `/auth/login` (20 requests / 15 min / IP) plus a per-user limit on authenticated API routes (300 requests / 15 min), JSON body limit 100 kB, upload limit 1 MB.
 - All resource lookups scoped by `userId` (prevents IDOR); malformed ids rejected with `400`.
 - Zod input validation with strict body schemas (unknown fields rejected), regex search terms escaped, CSV formula-injection protection on export.
 - Production error responses never include stack traces or internal messages.

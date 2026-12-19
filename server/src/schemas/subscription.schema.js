@@ -84,7 +84,7 @@ const listQuerySchema = z.strictObject({
       .number({ error: 'Page must be a number' })
       .int('Page must be a whole number')
       .min(1, 'Page must be at least 1')
-      .max(100000, 'Page is too large')
+      .max(1000, 'Page is too large')
       .default(1),
   ),
   limit: emptyToUndefinedPreprocess(

@@ -390,7 +390,7 @@ Note: Mongoose `unique` is an index, not a validator; services catch duplicate-k
 | `NOT_FOUND` | 404 | Unknown route or resource (including another user's resource) |
 | `CONFLICT` | 409 | Duplicate email (and unexpected duplicate keys) |
 | `PAYLOAD_TOO_LARGE` | 413 | JSON body > 100 kB or CSV file > 1 MB |
-| `RATE_LIMITED` | 429 | Auth rate limit exceeded (20 requests / 15 min / IP) |
+| `RATE_LIMITED` | 429 | Auth rate limit exceeded (20 requests / 15 min / IP) or authenticated API limit exceeded (300 requests / 15 min per user) |
 | `INTERNAL_ERROR` | 500 | Unexpected failure; generic message, details logged server-side only |
 
 ### 6.2 Endpoint reference
@@ -423,7 +423,7 @@ Note: Mongoose `unique` is an index, not a validator; services catch duplicate-k
 Notes:
 - `/analytics/summary|by-category|upcoming`, `/budgets` (GET) and `/notifications` (GET) call `ensureFreshForUser(req.user.id)` before computing.
 - `PATCH /auth/me` forces a refresh when `alertDays` changes.
-- Auth rate limiter applies to `/auth/register` and `/auth/login` only.
+- Auth rate limiter applies to `/auth/register` and `/auth/login` only (20 requests / 15 min / IP); authenticated routers apply `userApiLimiter` (300 requests / 15 min keyed by `req.user._id`) after `auth`.
 
 ### 6.3 Payloads and response shapes
 
@@ -504,7 +504,7 @@ Notes:
 }
 ```
 
-Defaults: `page=1`, `limit=10` (max 100), `sort=nextRenewalDate` (ascending). `totalPages = Math.ceil(total / limit)`.
+Defaults: `page=1` (max 1000), `limit=10` (max 100), `sort=nextRenewalDate` (ascending). `totalPages = Math.ceil(total / limit)`. The page cap bounds `skip` to at most ~100k documents (10M skipped rows would be a cheap DoS).
 
 **Analytics summary** — `GET /analytics/summary`
 
@@ -714,13 +714,13 @@ Client: axios GET with responseType 'blob' → object URL → temporary <a downl
 ## 8. Authentication, authorization and security
 
 - **Passwords:** bcryptjs cost 10; hashing in `auth.service.register`; login compares with `bcrypt.compare`. Password length 8–72 (bcrypt's 72-byte input limit). Login uses a constant dummy hash comparison when the email is unknown to equalize timing.
-- **JWT:** HS256, payload `{ sub: <userId> }`, `expiresIn = JWT_EXPIRES_IN` (default `7d`). Signed and verified with `JWT_SECRET` from env. `auth` middleware:
+- **JWT:** HS256 only (`jwt.sign(..., { algorithm: 'HS256' })` and `jwt.verify(..., { algorithms: ['HS256'] })`), payload `{ sub: <userId> }`, `expiresIn = JWT_EXPIRES_IN` (default `7d`). Signed and verified with `JWT_SECRET` from env. `auth` middleware:
   1. Read `Authorization: Bearer <token>`; missing/malformed → `401 UNAUTHORIZED`.
-  2. `jwt.verify`; `TokenExpiredError` → `401 TOKEN_EXPIRED`; other JWT errors → `401 UNAUTHORIZED`.
+  2. `jwt.verify` with the algorithm allowlist; `TokenExpiredError` → `401 TOKEN_EXPIRED`; other JWT errors (including wrong algorithm) → `401 UNAUTHORIZED`.
   3. Load user by `sub` (without hash); missing → `401 UNAUTHORIZED`.
   4. Attach `req.user` and continue.
 - **Authorization:** every subscription, budget and notification query is filtered by `req.user._id`. There are no admin or shared resources. Resource existence is never leaked across users (`404`).
-- **Rate limiting:** `express-rate-limit` on `POST /auth/login` and `POST /auth/register`: 20 requests / 15 minutes / IP, standard headers, JSON error envelope `RATE_LIMITED` (429) via handler. Skipped when `NODE_ENV=test`.
+- **Rate limiting:** `express-rate-limit` with standard headers and JSON `RATE_LIMITED` (429) via handler. `authLimiter`: `POST /auth/login` and `POST /auth/register`, 20 requests / 15 minutes / IP. `userApiLimiter`: authenticated routers after `auth`, 300 requests / 15 minutes keyed by `req.user._id` (shared IPs do not interfere, and a single user cannot exhaust an IP bucket). Both are skipped when `NODE_ENV=test`; the shared `createLimiter` factory is exercised with small limits in unit tests.
 - **Transport & headers:** `helmet()` defaults; CORS allowlist from `CLIENT_ORIGIN`; JSON body limit 100 kB; CSV upload limit 1 MB (memory storage, single file, field `file`).
 - **Input hardening:** Zod strict body schemas; regex special characters escaped in `q` (plus 80-char limit); Mongoose casting and schema validation; ObjectId format validated before querying.
 - **CSV hardening:** MIME allowlist (`text/csv`, `application/csv`, `application/vnd.ms-excel`, `text/plain`) plus `.csv` filename check; size and row limits; formula-injection escaping on export.

@@ -9,7 +9,10 @@ const { serializeUser } = require('../utils/serialize');
 const DUMMY_HASH = bcrypt.hashSync('duely-dummy-password', env.bcryptRounds);
 
 function signToken(userId) {
-  return jwt.sign({ sub: String(userId) }, env.jwtSecret, { expiresIn: env.jwtExpiresIn });
+  return jwt.sign({ sub: String(userId) }, env.jwtSecret, {
+    algorithm: 'HS256',
+    expiresIn: env.jwtExpiresIn,
+  });
 }
 
 async function register({ name, email, password }) {

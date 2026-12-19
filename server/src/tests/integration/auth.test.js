@@ -199,6 +199,17 @@ describe('GET /auth/me and authentication middleware', () => {
     expect(res.body.error.code).toBe('UNAUTHORIZED');
   });
 
+  it('rejects a token signed with a different algorithm even with the right secret', async () => {
+    const { user } = await registerUser();
+    const forged = jwt.sign({ sub: user.id }, env.jwtSecret, {
+      algorithm: 'HS512',
+      expiresIn: '1h',
+    });
+    const res = await request(app).get(`${API}/auth/me`).set(authHeader(forged));
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('UNAUTHORIZED');
+  });
+
   it('rejects an expired token with TOKEN_EXPIRED', async () => {
     const { user } = await registerUser();
     const expired = jwt.sign({ sub: user.id }, env.jwtSecret, { expiresIn: -10 });

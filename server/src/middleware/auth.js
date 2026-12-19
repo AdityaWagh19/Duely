@@ -19,7 +19,7 @@ const auth = asyncHandler(async (req, res, next) => {
 
   let payload;
   try {
-    payload = jwt.verify(token, env.jwtSecret);
+    payload = jwt.verify(token, env.jwtSecret, { algorithms: ['HS256'] });
   } catch (error) {
     if (error.name === 'TokenExpiredError') {
       throw new AppError(401, 'TOKEN_EXPIRED', 'Session expired. Please sign in again.');
