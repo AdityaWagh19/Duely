@@ -8,7 +8,11 @@ Built for the Frigga Cloud Software Developer Intern assessment.
 
 ## Demo
 
+**Live app:** https://duely-psi.vercel.app
+
 https://github.com/user-attachments/assets/c6c6d2f3-355b-4ca3-9765-df6c68ab3541
+
+The app is deployed on Vercel with Gmail OAuth, receipt scanning, bank statement scanning and CSV tools enabled. Open the live app and use **Try the live demo** on the login page, or sign in with the demo account in [Try it](#3-try-it).
 
 The 107 second walkthrough covers signup, receipt and sample discovery, review, budgets, renewal alerts, dashboard and CSV export. Captions are burned in at the bottom centre and provided as a sidecar file at [`docs/demo/duely-demo.srt`](docs/demo/duely-demo.srt). The source recording is kept in [`docs/demo/duely-demo.mp4`](docs/demo/duely-demo.mp4).
 
