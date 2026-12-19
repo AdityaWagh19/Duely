@@ -20,7 +20,13 @@ export default function ConfirmDialog({
       pending={pending}
       footer={
         <>
-          <button type="button" className="btn btn--ghost" onClick={onClose} disabled={pending}>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={onClose}
+            disabled={pending}
+            data-autofocus
+          >
             Cancel
           </button>
           <button type="button" className="btn btn--danger" onClick={onConfirm} disabled={pending}>

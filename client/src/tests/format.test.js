@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  daysUntilDateOnly,
   formatDateOnly,
   formatDateTime,
   formatLongDate,
   formatMoney,
+  formatPercent,
   initials,
+  isValidDateOnly,
   relativeDueLabel,
 } from '../utils/format';
 
@@ -83,6 +86,51 @@ describe('relativeDueLabel', () => {
   it('returns an empty string for non-numeric input', () => {
     expect(relativeDueLabel(undefined)).toBe('');
     expect(relativeDueLabel('abc')).toBe('');
+  });
+});
+
+describe('formatPercent', () => {
+  it('formats percentages with up to two decimals', () => {
+    expect(formatPercent(90)).toBe('90');
+    expect(formatPercent(140.02)).toBe('140.02');
+    expect(formatPercent(83.3333)).toBe('83.33');
+    expect(formatPercent('not-a-number')).toBe('0');
+  });
+});
+
+describe('isValidDateOnly', () => {
+  it('accepts real YYYY-MM-DD calendar dates', () => {
+    expect(isValidDateOnly('2026-12-19')).toBe(true);
+    expect(isValidDateOnly('2024-02-29')).toBe(true);
+    expect(isValidDateOnly('2027-01-01')).toBe(true);
+  });
+
+  it('rejects malformed, impossible and non-string dates', () => {
+    expect(isValidDateOnly('2026-02-29')).toBe(false);
+    expect(isValidDateOnly('2026-13-01')).toBe(false);
+    expect(isValidDateOnly('2026-00-10')).toBe(false);
+    expect(isValidDateOnly('2026-1-5')).toBe(false);
+    expect(isValidDateOnly('19/12/2026')).toBe(false);
+    expect(isValidDateOnly('')).toBe(false);
+    expect(isValidDateOnly(null)).toBe(false);
+    expect(isValidDateOnly(20261219)).toBe(false);
+  });
+});
+
+describe('daysUntilDateOnly', () => {
+  const now = new Date('2026-12-19T10:30:00.000Z');
+
+  it('counts whole UTC days from today', () => {
+    expect(daysUntilDateOnly('2026-12-19', now)).toBe(0);
+    expect(daysUntilDateOnly('2026-12-20', now)).toBe(1);
+    expect(daysUntilDateOnly('2026-12-22', now)).toBe(3);
+    expect(daysUntilDateOnly('2027-01-02', now)).toBe(14);
+    expect(daysUntilDateOnly('2026-12-18', now)).toBe(-1);
+  });
+
+  it('returns null for invalid dates', () => {
+    expect(daysUntilDateOnly('not-a-date', now)).toBeNull();
+    expect(daysUntilDateOnly('2026-02-30', now)).toBeNull();
   });
 });
 

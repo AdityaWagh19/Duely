@@ -14,7 +14,7 @@ export default function AuthLayout() {
       <aside className="auth-brand" aria-label="About Duely">
         <Brand />
         <div className="auth-brand__content">
-          <h1 className="auth-brand__headline">Know your burn. Before it renews.</h1>
+          <p className="auth-brand__headline">Know your burn. Before it renews.</p>
           <p className="auth-brand__copy">
             Every subscription in one calm place, normalized to a monthly number you can
             actually compare — with alerts and budgets before the next charge lands.

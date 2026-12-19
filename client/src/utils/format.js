@@ -96,6 +96,41 @@ export function formatDateTime(value) {
   }).format(date);
 }
 
+/** Formats a percentage value with at most 2 decimal places. */
+export function formatPercent(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return '0';
+  return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(number);
+}
+
+/** Validates a strict YYYY-MM-DD string as a real calendar date. */
+export function isValidDateOnly(value) {
+  if (typeof value !== 'string') return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+/**
+ * Whole UTC days from today to a YYYY-MM-DD date (negative when in the past).
+ * Returns null for invalid input.
+ */
+export function daysUntilDateOnly(value, now = new Date()) {
+  if (!isValidDateOnly(value)) return null;
+  const [year, month, day] = value.split('-').map(Number);
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const target = Date.UTC(year, month - 1, day);
+  return Math.round((target - today) / 86_400_000);
+}
+
 /** Relative label for an upcoming renewal's daysUntil value. */
 export function relativeDueLabel(daysUntil) {
   const days = Number(daysUntil);

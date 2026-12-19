@@ -23,7 +23,12 @@ export default function Modal({
     const dialog = dialogRef.current;
     if (!dialog) return undefined;
     if (!dialog.open) dialog.showModal();
+    const preferred = dialog.querySelector('[data-autofocus]');
+    if (preferred && typeof preferred.focus === 'function') preferred.focus();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
+      document.body.style.overflow = previousOverflow;
       if (dialog.open) dialog.close();
     };
   }, []);

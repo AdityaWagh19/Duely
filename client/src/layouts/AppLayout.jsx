@@ -119,7 +119,6 @@ export default function AppLayout() {
                 type="button"
                 ref={userTriggerRef}
                 className="user-menu__trigger"
-                aria-haspopup="menu"
                 aria-expanded={userMenuOpen}
                 aria-controls="user-menu-panel"
                 onClick={() => setUserMenuOpen((open) => !open)}
@@ -132,12 +131,7 @@ export default function AppLayout() {
               </button>
 
               {userMenuOpen ? (
-                <div
-                  className="menu-panel"
-                  id="user-menu-panel"
-                  role="menu"
-                  aria-label="Account"
-                >
+                <div className="menu-panel" id="user-menu-panel" aria-label="Account">
                   <div className="menu-panel__header">
                     <div className="menu-panel__name">{user?.name}</div>
                     <div className="menu-panel__email">{user?.email}</div>
@@ -145,7 +139,6 @@ export default function AppLayout() {
                   <Link
                     to="/settings"
                     className="menu-item"
-                    role="menuitem"
                     onClick={() => setUserMenuOpen(false)}
                   >
                     <Icon name="settings" size={17} />
@@ -154,7 +147,6 @@ export default function AppLayout() {
                   <button
                     type="button"
                     className="menu-item menu-item--danger"
-                    role="menuitem"
                     onClick={handleLogout}
                   >
                     <Icon name="logout" size={17} />
