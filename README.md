@@ -177,4 +177,18 @@ Code0 (the `frigga.code0` VS Code extension) was used at three defined checkpoin
 
 Full prompts, findings, verification tables and accepted or declined suggestions are recorded in [`CODE0_USAGE.md`](CODE0_USAGE.md).
 
+### Code0 in action
+
+These screenshots from the Code0 VS Code extension (shown as CodeZero in the UI) show how the review checkpoints looked in practice. Code0 was genuinely useful here: it turned the repository into a navigable map, kept every review option explicit, and made verification faster and more confident.
+
+| Review chat in action | Functions and route map |
+| --- | --- |
+| ![Code0 chat during analytics review](docs/screenshots/code0-review-chat.png) | ![Code0 functions view mapping 23 server routes](docs/screenshots/code0-functions-map.png) |
+| Code0 paused the analytics review to offer clear choices: verify the existing pipelines, refactor for clarity, or enhance the category tie-break. That structure kept the review deliberate and made the C2 checkpoint easy to verify. | The Functions view mapped all 23 server routes through controllers, schemas, middleware and uploads. Tracing the auth and validation chain became instant and made the C1 security walkthrough much easier to follow. |
+
+| Dependency graph | Git history |
+| --- | --- |
+| ![Code0 dependency graph with 128 nodes and 386 edges](docs/screenshots/code0-dependency-graph.png) | ![Code0 Git Tree with verified review follow-up commits](docs/screenshots/code0-git-history.png) |
+| Code0's file graph surfaced 128 nodes and 386 edges across the repository, making module boundaries and coupling visible at a glance. It was a huge help during the final architecture and refactoring review. | The Git Tree kept every verified review fix, documentation update and deployment commit in one clean timeline. Seeing the C3 to C5 follow-up commits beside the full history made the review outcome easy to trust. |
+
 Automated coding assistance handled scaffolding and routine implementation; Code0 was used for the review activities above and every Code0 suggestion was validated before adoption.
