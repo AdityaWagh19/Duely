@@ -133,16 +133,16 @@ HTTP request
 
 | Module | Key functions |
 |---|---|
-| `utils/dates.js` | `parseDateOnly(str)`, `formatDateOnly(date)`, `startOfTodayUTC(now)`, `addDaysUTC(date, days)`, `addMonthsUTC(date, months)`, `diffInDaysUTC(later, earlier)`, `todayStringUTC(now)` |
+| `utils/dates.js` | `parseDateOnly(str)`, `formatDateOnly(date)`, `startOfUTCDay(now)`, `addDaysUTC(date, days)`, `addMonthsUTC(date, months)`, `diffInDaysUTC(later, earlier)`, `todayStringUTC(now)` |
 | `utils/money.js` | `round2(n)`, `roundTo(n, d)`, `toMonthly(cost, cycle)`, `CYCLE_MONTHS`, `classifyBudget(spend, limit)` → `{ status, ratio, percentUsed }` |
 | `utils/constants.js` | Canonical `CATEGORIES`, `BILLING_CYCLES`, `SUBSCRIPTION_STATUSES`, `CURRENCIES`, `MAX_COST` |
 | `utils/serialize.js` | `serializeUser`, `serializeSubscription`, `serializeNotification`, `serializeBudget` |
 | `services/auth.service.js` | `register`, `login`, `getUser`, `updateProfile`, `signToken` |
 | `services/subscription.service.js` | `list`, `getById`, `create`, `update`, `remove` |
-| `services/analytics.service.js` | `getSummary`, `getCategorySpend` (raw), `getUpcoming` |
+| `services/analytics.service.js` | `getSummary`, `getCategorySpend` (raw), `getByCategory` (rounded), `getUpcoming` |
 | `services/budget.service.js` | `listWithStatus`, `upsert`, `remove` |
 | `services/renewal.service.js` | `sweepUser`, `sweepAll`, `ensureFreshForUser(userId, { force })` (throttle + in-flight de-duplication) |
-| `services/notification.service.js` | `list`, `markRead`, `markAllRead` |
+| `services/notification.service.js` | `list`, `markRead`, `markAllRead`, `deleteForSubscription` |
 | `services/csv.service.js` | `parseAndValidate`, `importCsv`, `exportCsv` |
 | `jobs/renewal.job.js` | `startRenewalJob()` — schedules `renewal.service.sweepAll` with `node-cron` in UTC |
 | `scripts/seed.js` | Rebuilds demo account data; prints demo credentials |
@@ -166,16 +166,21 @@ The renewal engine is the most important reliability mechanism. It lives in `ser
 ```
 ensureFreshForUser(userId, { force = false } = {})
   key = userId + ':' + todayStringUTC()
-  if !force and throttle.get(key) is done → return
-  if inFlight.has(key) → await inFlight.get(key); return
-  p = sweepUser(userId).finally(remove inFlight)
-  inFlight.set(key, p); await p; mark throttle done
-  (throttle map is cleared when it grows beyond 5,000 entries)
+  existing = inFlight.get(key)
+  if existing:
+    if !force → return existing (share the in-flight sweep)
+    else → await existing (ignore failure), then run a fresh sweep below
+  else if !force and throttle.has(key) → return
+  p = sweepUser(userId).then(mark throttle done).finally(remove inFlight if current)
+  inFlight.set(key, p); return p
+  (the throttle set is cleared when it grows beyond 5,000 entries)
 ```
+
+`ensureFreshForUser` runs at most one sweep per user per UTC day for non-forced callers, shares concurrent sweeps, and guarantees a fresh post-mutation sweep for forced callers (even if a sweep was already in flight).
 
 `sweepUser(userId, now = new Date())`:
 
-1. `today = startOfTodayUTC(now)`. Load the user (for `alertDays`; if missing, stop).
+1. `today = startOfUTCDay(now)`. Load the user (for `alertDays`; if missing, stop).
 2. **Normalize past dates:** find `{ userId, status: 'active', nextRenewalDate: { $lt: today } }` sorted by date.
    - `autoRenew = true`: compute `d = nextRenewalDate`; while `d < today`, `d = addMonthsUTC(d, CYCLE_MONTHS[billingCycle])` (guard: max 1,200 iterations). Save the new date.
    - `autoRenew = false`: set `status = 'cancelled'` and delete that subscription's notifications.
@@ -662,7 +667,7 @@ DashboardPage mounts
 
 ```
 for user in scope:
-  today = startOfTodayUTC()
+  today = startOfUTCDay()
   past = active subscriptions with nextRenewalDate < today
   for sub in past:
     if autoRenew: sub.nextRenewalDate = addMonthsUTC(...) until >= today; save

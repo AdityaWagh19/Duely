@@ -29,7 +29,7 @@ Execution order for building the MVP defined in `DUELY_MASTER_DOC.md` and `DESIG
 
 ## Phase 1 — Backend foundation: auth and subscription CRUD
 
-**Status:** Not started
+**Status:** Done
 
 **Objective:** A testable Express API with configuration, error handling, data models, JWT authentication and fully scoped subscription CRUD.
 
@@ -69,7 +69,7 @@ Execution order for building the MVP defined in `DUELY_MASTER_DOC.md` and `DESIG
 
 ## Phase 2 — Analytics, budgets, renewal engine and notifications
 
-**Status:** Not started
+**Status:** In progress — backend implementation + tests complete (196 tests passing); awaiting Code0 C2 verification
 
 **Objective:** Server-side business logic for normalized spend, budget status, renewal date normalization and idempotent in-app alerts.
 

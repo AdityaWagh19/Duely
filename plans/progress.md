@@ -3,8 +3,8 @@
 > Live status document. Update at every phase boundary or significant change.
 
 **Last updated:** 2026-12-19
-**Current phase:** Phase 1 complete (C1 verified and recorded, 126 tests passing) → **starting Phase 2**
-**Overall status:** In progress — Atlas connected for live runs
+**Current phase:** Phase 2 backend implemented and tested (196 tests passing, 12 suites) → **awaiting Code0 C2** before closing the phase
+**Overall status:** In progress — C2 checkpoint prompt delivered; Atlas connected for live runs
 
 ---
 
@@ -14,7 +14,7 @@
 |---|---|---|---|
 | 0 | Review, specification, planning | **Done** | Docs rewritten, plans created, repo initialized and connected to `origin` |
 | 1 | Backend foundation: auth + subscription CRUD | **Done** | Code + tests; **Code0 C1** verified (per-user API rate limit, HS256-only JWT verify, page cap) and recorded in `CODE0_USAGE.md`; 126 passing |
-| 2 | Analytics, budgets, renewal engine, notifications | **In progress** | Code0 C2 embedded; implementing next |
+| 2 | Analytics, budgets, renewal engine, notifications | **In progress** | Services, routes, cron job, lazy/forced refresh wiring and tests complete; 196 passing; **Code0 C2 prompt delivered — awaiting developer result** |
 | 3 | Frontend foundation: design system, auth, app shell | Not started | |
 | 4 | Core product UI: dashboard, subscriptions, budgets, notifications, settings | Not started | Code0 C3 embedded |
 | 5 | CSV import/export (backend + UI) | Not started | Code0 C4 embedded |
@@ -45,14 +45,23 @@
 - **Code0 C1 completed** (2026-12-19, commit `a72d386`): auth-flow walkthrough plus security review; independently verified and fixed 3 findings with regression tests — per-user API rate limit (300/15 min on subscriptions), HS256-only JWT verification, pagination page cap 1000. Full record in `CODE0_USAGE.md`; suite now 126 tests across 5 suites.
 - **Live database:** `server/.env` configured (git-ignored) with the developer's MongoDB Atlas URI (database `duely`); connection and `admin().ping()` verified. Tests continue to use the in-memory server.
 
+### Phase 2 (implementation complete, pending Code0 C2)
+- `services/analytics.service.js`: `getSummary` and `getCategorySpend`/`getByCategory` aggregation pipelines (manual `ObjectId` cast, active-only, cycle normalization via `$switch` + `$divide`, rounding only at output, raw values kept for budget classification); `getUpcoming` window `[todayUTC, todayUTC + days]` inclusive sorted ascending with `daysUntil`.
+- `services/budget.service.js`: `listWithStatus` (canonical category order, active spend, 6-dp ratio guard in `classifyBudget`, `percentUsed`), `upsert` with duplicate-key retry for concurrent first writes, `remove` (404 when missing).
+- `services/renewal.service.js`: `sweepUser` (past auto-renew rolled by cycle months with 1,200-iteration guard; past non-auto-renew cancelled + notifications removed; inclusive `alertDays` window; notification upsert preserving `readAt` and ignoring concurrent `11000`), `sweepAll` (per-user error isolation), `ensureFreshForUser` (per-user per-UTC-day throttle set pruned beyond 5,000 entries, in-flight promise sharing, forced refresh after mutations).
+- `services/notification.service.js`: latest 50 unread-first list with total `unreadCount`, idempotent read-preserving `markRead`, `markAllRead` returning `{ updated }`, `deleteForSubscription`.
+- Routes/controllers/schemas: `/analytics/summary|by-category|upcoming` (`days` 1–90 default 30), `/budgets` + `PUT|DELETE /budgets/:category`, `/notifications` + `PATCH /notifications/:id/read` + `POST /notifications/read-all`, `GET|POST /internal/cron/renewals`. All authenticated routers apply `auth, userApiLimiter`; resource ids validated with Zod before querying.
+- Cron: `jobs/renewal.job.js` schedules `sweepAll` with `node-cron` in UTC only when `CRON_ENABLED=true`; `server.js` starts it and stops it during graceful shutdown. `/internal/cron/renewals` returns `404` when `CRON_SECRET` is unset, `401` on missing/wrong Bearer or `x-cron-secret` (SHA-256 + `timingSafeEqual`), and `200` with `{ rolled, cancelled, notified, users }` on success.
+- Lifecycle wiring: subscription create/update trigger forced refresh; update/delete remove that subscription's alerts first; `PATCH /auth/me` forces refresh when `alertDays` changes; read endpoints (`analytics/*`, `GET /budgets`, `GET /notifications`) lazy-refresh through `ensureFreshForUser`.
+- Tests added: unit `renewal.test.js` (message wording, rolling/month-end/multi-cycle) and `renewalJob.test.js` (disabled/invalid/scheduled UTC task); integration `analytics.test.js`, `budgets.test.js`, `notifications.test.js`, `renewals.test.js` (fixed-clock sweep rules, throttle/force, concurrency, API lifecycle) and `cron.test.js` (404/401/200, GET/POST auth headers, idempotency, multi-user). Total **196 tests passing across 12 suites**; interim coverage 91.4% statements (services 95.0%, middleware 78.5%, utils 96.5%).
+
 ---
 
 ## 3. Pending work (next actions)
 
-1. Phase 2 (in progress): analytics, budgets, renewal engine, notifications, cron + lazy refresh, protected scheduler endpoint, tests.
-2. **Code0 C2** (analytics aggregation pipelines) once Phase 2 backend is implemented and tested.
-3. Phase 3–5 (frontend, CSV) with Code0 C3/C4, then Phase 6 QA/docs/Vercel artifacts and C5.
-4. Live-run verification and seed using the configured Atlas database in `server/.env`.
+1. **Code0 C2** (awaiting developer): developer runs the delivered Code0 prompt on the analytics aggregation pipelines in VS Code and pastes the response; independently verify against hand-computed fixtures and empty data, apply any real fixes, record the completed activity in `CODE0_USAGE.md`, update progress/roadmap, and close Phase 2.
+2. Phase 3–5 (frontend, CSV) with Code0 C3/C4, then Phase 6 QA/docs/Vercel artifacts and C5.
+3. Live-run verification and seed using the configured Atlas database in `server/.env`.
 
 ---
 
@@ -63,7 +72,7 @@
 | `MONGODB_URI` in `server/.env` (Atlas connection string or local MongoDB) | Running the seeded app against a real database, browser E2E verification, screenshots; also required as the Vercel env var on deploy | **Resolved** — Atlas URI configured in `server/.env` (git-ignored); `ping` verified on database `duely` |
 | Vercel account/project access (when ready to deploy) | Phase 7 live demo on Vercel (single project: SPA + serverless API) | Optional; not requested yet |
 | MongoDB Atlas cluster + DB user | Production database for the Vercel deployment | Optional; not requested yet |
-| Code0 participation at checkpoints C1–C5 | Required AI-assisted development activities; results must be genuine and verified | Pending — C1 requested after Phase 1 backend is ready |
+| Code0 participation at checkpoints C1–C5 | Required AI-assisted development activities; results must be genuine and verified | **C1 completed** (2026-12-19); **C2 requested — awaiting developer response** |
 | GitHub push authorization | Push commits to `origin` (`AdityaWagh19/Duely`) | Available via authenticated `gh` CLI (account `AdityaWagh19`) |
 | Deployment accounts/credentials (Render, Vercel, Atlas) | Phase 7 live demo only; optional | Not requested yet |
 | Git author identity | Resolved: repo-local config set to GitHub identity `Aditya Wagh <157970286+AdityaWagh19@users.noreply.github.com>`; earlier commits rewritten and force-pushed |
@@ -87,12 +96,12 @@
 
 | Area | Status | Last run | Notes |
 |---|---|---|---|
-| Server unit tests (money, dates, budget, CSV rows, rate limiter) | In progress | 2026-12-19 | money (incl. budget thresholds), dates and rate limiter pass; CSV rows pending Phase 5 |
-| Server integration tests (auth, subscriptions, analytics, budgets, renewals, CSV) | In progress | 2026-12-19 | Auth + subscriptions pass (126 tests total across 5 suites); analytics/budgets/renewals/CSV pending |
+| Server unit tests (money, dates, budget, renewal rolling/wording, cron wiring, rate limiter) | In progress | 2026-12-19 | money (incl. budget thresholds), dates, renewal helpers, renewal-job wiring and rate limiter pass; CSV rows pending Phase 5 |
+| Server integration tests (auth, subscriptions, analytics, budgets, notifications, renewals, scheduler, CSV) | In progress | 2026-12-19 | Auth, subscriptions, analytics, budgets, notifications, renewals and scheduler endpoint pass — 196 tests across 12 suites total; CSV pending Phase 5 |
 | Client unit tests (Vitest: formatting/errors) | Not started | — | |
 | Client production build | Not started | — | |
-| Browser / E2E verification against real DB | Blocked | — | Needs `MONGODB_URI` |
-| Coverage target (≥ 70% services/middleware/utils) | Not started | — | |
+| Browser / E2E verification against real DB | Not started | — | Atlas configured in `server/.env`; run against the seeded DB in Phase 6 |
+| Coverage target (≥ 70% services/middleware/utils) | Interim check ✓ | 2026-12-19 | 91.4% statements overall; services 95.0%, middleware 78.5%, utils 96.5%; final check after Phase 5 CSV tests |
 
 ---
 
@@ -101,7 +110,7 @@
 | # | Category | Planned task | Status | Recorded in `CODE0_USAGE.md` |
 |---|---|---|---|---|
 | C1 | Review & understanding | Explain auth flow; review auth/Subscription backend for security & validation gaps | **Completed** (2026-12-19) | Yes — `CODE0_USAGE.md` (C1) |
-| C2 | API creation + DB integration | Analytics aggregation pipelines (summary, by-category, upcoming) | Pending (Phase 2) | No |
+| C2 | API creation + DB integration | Analytics aggregation pipelines (summary, by-category, upcoming) | **Requested** (2026-12-19) — awaiting Code0 response | No |
 | C3 | Component development | Spend-by-category chart / budget progress components from real API shape + tokens | Pending (Phase 4) | No |
 | C4 | Debugging or testing | Real bug debug **or** Jest + Supertest test generation with mutation checks | Pending (Phase 5) | No |
 | C5 | Refactoring / final review (buffer) | Focused backend/UI review before release | Pending (Phase 6) | No |
@@ -119,3 +128,5 @@ Only completed and verified activities are added to `CODE0_USAGE.md`.
 | 2026-12-19 | Phase 1 backend implemented: auth, subscription CRUD, models, middleware, UTC/money utils; 121 tests passing. Environment workaround for low disk/memory (`D:\Duely\.tmp`, cache cap, npm cache cleared). |
 | 2026-12-19 | Code0 C1 completed: 3 verified findings fixed with regression tests (per-user API limit, HS256-only JWT verify, page cap 1000); 126 tests passing; `CODE0_USAGE.md` updated; commit `a72d386`. |
 | 2026-12-19 | `server/.env` configured with the Atlas URI; live `ping` verified on database `duely`. |
+| 2026-12-19 | Phase 2 backend implemented: analytics pipelines/endpoints, budgets, notifications, idempotent renewal engine (cron + lazy/forced refresh), protected scheduler endpoint, lifecycle cascades; 70 new tests added (196 total, 12 suites, all passing; interim coverage 91.4% statements). |
+| 2026-12-19 | Code0 C2 checkpoint prompt delivered to developer for the analytics aggregation pipelines (awaiting response before closing Phase 2). |

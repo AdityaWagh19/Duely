@@ -50,4 +50,19 @@ function serializeNotification(doc) {
   };
 }
 
-module.exports = { serializeUser, serializeSubscription, serializeNotification };
+function serializeBudget(budget) {
+  return {
+    category: budget.category,
+    monthlyLimit: budget.monthlyLimit,
+    monthlySpend: round2(budget.monthlySpend),
+    percentUsed: round2(budget.percentUsed),
+    status: budget.status,
+  };
+}
+
+module.exports = {
+  serializeUser,
+  serializeSubscription,
+  serializeNotification,
+  serializeBudget,
+};

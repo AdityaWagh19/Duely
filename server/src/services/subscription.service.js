@@ -1,5 +1,7 @@
 const AppError = require('../utils/AppError');
 const Subscription = require('../models/Subscription');
+const notificationService = require('./notification.service');
+const renewalService = require('./renewal.service');
 const { parseDateOnly } = require('../utils/dates');
 const { serializeSubscription } = require('../utils/serialize');
 
@@ -99,8 +101,10 @@ async function getById(userId, id) {
 }
 
 async function create(userId, data) {
-  const doc = await Subscription.create(buildCreateDoc(userId, data));
-  return serializeSubscription(doc);
+  const created = await Subscription.create(buildCreateDoc(userId, data));
+  await renewalService.ensureFreshForUser(userId, { force: true });
+  const doc = await Subscription.findById(created._id);
+  return serializeSubscription(doc || created);
 }
 
 async function update(userId, id, data) {
@@ -111,12 +115,18 @@ async function update(userId, id, data) {
     { new: true, runValidators: true },
   );
   if (!doc) throw new AppError(404, 'NOT_FOUND', 'Subscription not found');
-  return serializeSubscription(doc);
+
+  // Regenerate alerts from the updated values (name, dates, status).
+  await notificationService.deleteForSubscription(userId, doc._id);
+  await renewalService.ensureFreshForUser(userId, { force: true });
+  const refreshed = await Subscription.findById(doc._id);
+  return serializeSubscription(refreshed || doc);
 }
 
 async function remove(userId, id) {
   const doc = await Subscription.findOneAndDelete({ _id: id, userId });
   if (!doc) throw new AppError(404, 'NOT_FOUND', 'Subscription not found');
+  await notificationService.deleteForSubscription(userId, doc._id);
 }
 
 module.exports = { list, getById, create, update, remove, buildCreateDoc, buildUpdateDoc, escapeRegex };

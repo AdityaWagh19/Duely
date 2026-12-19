@@ -1,6 +1,6 @@
 const { z } = require('zod');
 const {
-  objectIdString,
+  idParamsSchema,
   dateOnlyString,
   optionalText,
   emptyToUndefinedPreprocess,
@@ -112,8 +112,6 @@ const listQuerySchema = z.strictObject({
       .default('nextRenewalDate'),
   ),
 });
-
-const idParamsSchema = z.strictObject({ id: objectIdString });
 
 module.exports = {
   SORT_VALUES,

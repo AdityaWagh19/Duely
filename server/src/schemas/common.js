@@ -5,6 +5,7 @@ const OBJECT_ID_RE = /^[a-fA-F0-9]{24}$/;
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const objectIdString = z.string({ error: 'Invalid id' }).regex(OBJECT_ID_RE, 'Invalid id');
+const idParamsSchema = z.strictObject({ id: objectIdString });
 
 const dateOnlyString = z
   .string({ error: 'Date must be in YYYY-MM-DD format' })
@@ -42,6 +43,7 @@ const emptyToUndefinedPreprocess = (schema) => z.preprocess(emptyToUndefined, sc
 
 module.exports = {
   objectIdString,
+  idParamsSchema,
   dateOnlyString,
   emailSchema,
   optionalText,
