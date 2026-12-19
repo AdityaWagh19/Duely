@@ -69,7 +69,7 @@ Execution order for building the MVP defined in `DUELY_MASTER_DOC.md` and `DESIG
 
 ## Phase 2 — Analytics, budgets, renewal engine and notifications
 
-**Status:** In progress — backend implementation + tests complete (196 tests passing); awaiting Code0 C2 verification
+**Status:** Done (implementation + tests; Code0 C2 review/verification recorded in `CODE0_USAGE.md`)
 
 **Objective:** Server-side business logic for normalized spend, budget status, renewal date normalization and idempotent in-app alerts.
 

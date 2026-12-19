@@ -60,3 +60,51 @@ Each finding and non-issue was checked independently against the code and covere
 - All three real findings fixed with regression coverage in commit `a72d386`.
 - Full suite: **126 tests passing across 5 suites** (`npm test` in `server/`), up from 121.
 - Phase 1 closed; security documentation matches the implemented behavior.
+
+### C2 — Analytics aggregation pipeline design review (Phase 2 backend)
+
+| Field | Detail |
+|---|---|
+| Date | 2026-12-19 |
+| Category | API creation + database integration |
+| Tool | Code0 (`frigga.code0` 2.3.5) inside VS Code |
+| Checkpoint | C2 (Phase 2 backend) |
+| Follow-up commit | `9818c54` |
+| Status | Completed — Code0 review plus independent assistant verification |
+
+**Activity**
+
+Ask Code0 to design/review the MongoDB aggregation pipelines for `GET /api/v1/analytics/summary` and `GET /api/v1/analytics/by-category`, review the upcoming-renewals query and query validation, check edge cases against a concrete mixed-cycle fixture, and report any correctness issues with fixes.
+
+**Context**
+
+Phase 2 backend had been implemented and pushed in commit `ad5a513` (analytics, budgets, notifications, renewal engine, protected scheduler endpoint; 196 passing tests). The developer ran the C2 prompt in VS Code Code0, naming `server/src/services/analytics.service.js`, `Subscription.js`, `money.js`, `dates.js`, analytics controller/routes/schemas, `renewal.service.js`, `DESIGN.md` and `DUELY_MASTER_DOC.md`. Code0 read the analytics code, tests and design docs, walked through both aggregation pipelines and the upcoming-renewal window logic, and created a five-subscription scratch fixture (`fixture_test.json` at the repo root) covering monthly/quarterly/yearly cycles and four categories. It then paused at an interactive question offering minimal verification, pipeline refactoring, or moving the category tie-break into the aggregation. Per the developer's direction to avoid further Code0 work, the session was not extended; the assistant completed the hand calculations, edge-case checks and regression tests independently and removed the scratch file. Code0 made no changes to tracked repository files.
+
+**Code0 involvement**
+
+- **Summary pipeline review:** confirmed the shape and intent of `getSummary` — `$match` on the manually cast `ObjectId` `userId` and `status: 'active'`, monthly normalization with the `$switch` cycle divisor (1 / 3 / 12 months) and no intermediate rounding, output rounding via `round2`, and zeros for an empty result set.
+- **By-category pipeline review:** confirmed `getCategorySpend`/`getByCategory` group active spend by category, normalize cycles identically, return raw sums for budget classification, and sort rounded results by raw monthly spend descending with canonical-category tie-breaking.
+- **Upcoming review:** confirmed `getUpcoming` filters active subscriptions in `[todayUTC, todayUTC + days]` inclusive using UTC helpers, sorts by renewal date ascending, adds `daysUntil`, and is covered by the `days` 1–90 / default 30 validation and lazy-refresh call.
+- **Edge-case assessment:** Code0 stated that empty accounts, paused/cancelled exclusion, decimal mixed-cycle costs, equal-spend ties, string vs ObjectId user ids (via the `toObjectId` cast), and costs near the 1,000,000,000 limit stay within safe JavaScript number range.
+- **Scratch fixture produced:** Cloud Monthly 1200 monthly, Design Quarterly 300 quarterly, Analytics Yearly 1200 yearly, Dev Monthly 999.99 monthly, Chat Yearly 600 yearly. Code0 did not return its own hand-calculated expected JSON before pausing and raised no defects or code patches; its review options were not executed.
+
+**Verification**
+
+The assistant independently completed the fixture calculation and built regression coverage for every edge case Code0 assessed:
+
+| Item | Independent verification | Test added |
+|---|---|---|
+| Fixture summary | `1200 + 300/3 + 1200/12 + 999.99 + 600/12 = 2449.99` monthly; `× 12 = 29399.88` yearly projection; 5 active. API returns exactly these values. | `analytics.test.js` — "matches the hand-computed five-subscription fixture…" |
+| Fixture by-category | Cloud 1200, Dev Tools 999.99, Design 100, Analytics 100 (tie: Design precedes Analytics in canonical order), Communication 50. API returns the same order and values. | Same test |
+| Only inactive subscriptions | Paused and cancelled subscriptions contribute nothing: summary `{ monthlyTotal: 0, yearlyProjection: 0, activeCount: 0 }`, by-category `[]`, upcoming `[]`. | `analytics.test.js` — "returns zero totals and empty arrays when only paused or cancelled subscriptions exist" |
+| String vs ObjectId userId | Aggregation helpers produce identical results when passed a string id or an `ObjectId`; a valid ObjectId with no data returns zeros/empty. | `analytics.test.js` — "handles the maximum allowed costs and string/ObjectId user ids…" |
+| Max cost (1,000,000,000) | Monthly max + yearly max normalize safely: `monthlyTotal 1083333333.33`, `yearlyProjection 13000000000`, Cloud 1000000000 and Design 83333333.33. | Same test |
+| Decimal mixed cycles / empty account / inactive exclusion / input validation | Already covered by prior tests (`analytics.test.js` empty account, mixed-cycle summary 1400 / 141.67, paused/cancelled exclusions, upcoming boundaries and invalid `days` cases). | Existing tests re-run |
+
+No real defects were found and no production code changes were needed. `fixture_test.json` was deleted; its content was folded into the integration suite.
+
+**Outcome**
+
+- Full suite: **199 tests passing across 12 suites** (`npm test` in `server/`), up from 196.
+- C2 recorded from the review Code0 actually delivered; the fixture hand-calculation and edge-case verification were completed by the assistant (not attributed to Code0).
+- Phase 2 closed; analytics behavior is verified against hand-calculated fixtures and edge cases.
