@@ -4,6 +4,8 @@ Execution order for building the MVP defined in `DUELY_MASTER_DOC.md` and `DESIG
 
 **Code0 checkpoints** are marked `[Code0 C#]`. At each checkpoint the developer is reminded with a concrete prompt, performs the activity in the VS Code Code0 extension, and the results are independently verified before dependent work continues. Activities are recorded in `CODE0_USAGE.md` only after completion.
 
+> **Checkpoint plan (updated 2026-12-19, developer direction):** C1 (backend security/rate-limit review) and C2 (analytics pipeline review) are completed and recorded. To protect the schedule, **C3, C4 and C5 are consolidated into a single genuine Code0 review session after the build is complete** (Phase 6), covering the UI components, tests/CSV work and final codebase review. The assistant performs and verifies all builds/tests/edge cases independently throughout; Code0 is credited only for what it actually contributes in that final session.
+
 ---
 
 ## Phase 0 — Review, specification and planning
@@ -108,7 +110,7 @@ Execution order for building the MVP defined in `DUELY_MASTER_DOC.md` and `DESIG
 
 ## Phase 3 — Frontend foundation: design system, auth and app shell
 
-**Status:** Not started
+**Status:** Done (build + Vitest 19 passing; browser QA in Phase 6)
 
 **Objective:** A Vite + React application implementing the Dock visual language, authentication flows and the protected app shell.
 
@@ -142,7 +144,7 @@ Execution order for building the MVP defined in `DUELY_MASTER_DOC.md` and `DESIG
 
 ## Phase 4 — Core product UI: dashboard, subscriptions, budgets, notifications, settings
 
-**Status:** Not started
+**Status:** In progress
 
 **Objective:** Complete the primary user workflows in the browser against the real API.
 
